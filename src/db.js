@@ -75,8 +75,15 @@ export async function fetchTrip(tripId) {
   };
 }
 
-/** Create a brand-new trip with its initial members. */
-export async function createTrip({ id, name, location, startDate, endDate, numDays, password, members }) {
+/**
+ * Create a brand-new trip with its initial members.
+ * Optional (used by Duplicate): `locations` (places, already given new ids)
+ * and `itinerary` + `dayTitles` + `dayNotes` (the day columns).
+ * If anything after the trip row fails, the half-made new trip is removed,
+ * so a failed duplicate leaves nothing behind. Only the new trip is touched.
+ */
+export async function createTrip({ id, name, location, startDate, endDate, numDays, password, members,
+                                   locations, itinerary, dayTitles, dayNotes }) {
   const tripId = id || uid();
 
   const { error: tripErr } = await supabase.from("trips").insert({
@@ -90,16 +97,45 @@ export async function createTrip({ id, name, location, startDate, endDate, numDa
   });
   if (tripErr) throw tripErr;
 
-  if (members?.length) {
-    const { error: memErr } = await supabase.from("members").insert(
-      members.map((m) => ({
-        id:      m.id || uid(),
-        trip_id: tripId,
-        name:    m.name,
-        avatar:  m.avatar || null,
-      }))
-    );
-    if (memErr) throw memErr;
+  // From here on the new trip row exists; on any failure, remove just that new trip.
+  try {
+    if (members?.length) {
+      const { error: memErr } = await supabase.from("members").insert(
+        members.map((m) => ({
+          id:      m.id || uid(),
+          trip_id: tripId,
+          name:    m.name,
+          avatar:  m.avatar || null,
+        }))
+      );
+      if (memErr) throw memErr;
+    }
+
+    if (locations?.length) {
+      const { error: locErr } = await supabase.from("locations").insert(
+        locations.map((l) => ({
+          id:         l.id,
+          trip_id:    tripId,
+          name:       l.name,
+          map_link:   l.mapLink || null,
+          area:       l.area    || null,
+          notes:      l.notes   || null,
+          icon:       l.icon    || "pin",
+          added_by:   l.addedBy || null,
+          votes:      l.votes   || [],
+          // keep the original order of places
+          ...(l.createdAt ? { created_at: new Date(l.createdAt).toISOString() } : {}),
+        }))
+      );
+      if (locErr) throw locErr;
+    }
+
+    if (itinerary) {
+      await saveItinerary(tripId, itinerary, dayTitles || {}, dayNotes || {}, []);
+    }
+  } catch (e) {
+    await supabase.from("trips").delete().eq("id", tripId);
+    throw e;
   }
 
   return fetchTrip(tripId);

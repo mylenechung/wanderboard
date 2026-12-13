@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   fetchAllTrips, fetchTrip, createTrip, updateTrip, deleteTrip,
   addMember, removeMember, saveMemberAvatar,
@@ -3460,22 +3460,57 @@ export default function App() {
   }
 
   // ── Duplicate trip ────────────────────────────────────────
+  // Copies: places (new ids, votes reset) and day columns with their titles and notes.
+  // Not copied: archived places, docs, checklist, trip info. The original is only read.
+  const duplicatingRef = useRef(false);
   async function handleDuplicateTrip(trip) {
+    if(duplicatingRef.current) return;          // ignore double taps
+    duplicatingRef.current = true;
     try {
+      // The home list has no places loaded, so read the full trip and its board first.
+      const [full, saved] = await Promise.all([fetchTrip(trip.id), fetchItinerary(trip.id)]);
+      const archivedIds = new Set((saved?.archived||[]).map(p=>p.id));
+
+      // Same old id -> same new id, so a place and its card on the board stay linked.
+      const idMap = {};
+      const newIdFor = oldId => idMap[oldId] || (idMap[oldId] = uid());
+
+      const locations = full.locations
+        .filter(l=>!archivedIds.has(l.id))
+        .map(l=>({...l, id:newIdFor(l.id), votes:[]}));
+
+      let itinerary = null;
+      if(saved?.itinerary) {
+        itinerary = saved.itinerary.map(d=>({
+          ...d,
+          places: d.places
+            .filter(p=>!archivedIds.has(p.id))
+            .map(p=>({...p, id:newIdFor(p.id), votes:[]})),
+        }));
+        // Places that were on no day and not archived go to the copy's Unassigned column.
+        if(!itinerary.find(d=>d.day===0)) itinerary.unshift({day:0, places:[]});
+        const onBoard = new Set(itinerary.flatMap(d=>d.places.map(p=>p.id)));
+        const unassigned = itinerary.find(d=>d.day===0);
+        unassigned.places = [...unassigned.places, ...locations.filter(l=>!onBoard.has(l.id))];
+      }
+
       const created = await createTrip({
         id: uid(),
         name: `${trip.name} (Copy)`,
-        location: trip.location,
-        startDate: trip.startDate,
-        endDate: trip.endDate,
-        numDays: trip.numDays,
-        password: trip.password,
-        members: trip.members.map(m=>({id:uid(),name:m.name})),
-        locations: (trip.locations||[]).map(l=>({...l,id:uid(),votes:[]})),
-        createdAt: Date.now(),
+        location: full.location,
+        startDate: full.startDate,
+        endDate: full.endDate,
+        numDays: full.numDays,
+        password: full.password,
+        members: full.members.map(m=>({id:uid(),name:m.name})),
+        locations,
+        itinerary,
+        dayTitles: saved?.dayTitles || {},
+        dayNotes: saved?.dayNotes || {},
       });
       setTrips(ts=>[created,...ts]);
     } catch(e) { console.error(e); alert("Could not duplicate trip."); }
+    finally { duplicatingRef.current = false; }
   }
 
   // ── Open trip (check local session first) ────────────────
