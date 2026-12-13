@@ -624,6 +624,24 @@ const isBoardOnly = p => !!(p && (p._isTitleCard || p._isNote));
 const NOTE_EMOJIS = ["📝","🍜","☕","🛍️","🚌","🚆","🏨","⏰","💡","⚠️","💴","❤️"];
 const escHtml = t => String(t||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 
+// A Google Maps link pasted for a day's list. Accepts the "Share" text from the
+// Google Maps app (it may include the list name before the link). Returns null if not Google Maps.
+function extractMapsLink(text) {
+  const m = (text||"").match(/https?:\/\/[^\s]+/);
+  if(!m) return null;
+  try {
+    const u = new URL(m[0]);
+    const h = u.hostname.toLowerCase();
+    const ok = h==="maps.app.goo.gl"
+      || (h==="goo.gl" && u.pathname.startsWith("/maps"))
+      || (/(^|\.)google\.[a-z.]+$/.test(h) && (h.startsWith("maps.") || u.pathname.startsWith("/maps")));
+    return ok ? u.toString() : null;
+  } catch(_) { return null; }
+}
+// Google Maps page for one place: its own map link if it has one, otherwise a search
+const placeMapsUrl = p => (p.mapLink && /^https?:\/\//.test(p.mapLink)) ? p.mapLink
+  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((p.name||"")+(p.area?" "+p.area:""))}`;
+
 function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onMoveUp, onMoveDown, onEditCard, onDuplicate,
                          onPutInside, onTakeOut, renderInside, forceOpenInside, isInside }) {
   const [open, setOpen] = useState(false);
@@ -1801,7 +1819,7 @@ function ManageMembersModal({ trip, currentMember, onUpdate, onClose }) {
    TRIP CANVAS
 ══════════════════════════════════════════════════════════ */
 function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }) {
-  const [tab,setTab] = useState(()=>localStorage.getItem(`wb_tab_${trip.id}`)||"places");
+  const [tab,setTab] = useState("itinerary");   // a trip always opens on the Itinerary
   const [showAddLoc,setShowAddLoc] = useState(false);
   const [editLoc,setEditLoc] = useState(null);
   const [sortByVotes,setSortByVotes] = useState(false);
@@ -1831,11 +1849,6 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   const [showAddLink,setShowAddLink] = useState(false);
   const [linkDraft,setLinkDraft] = useState({name:"",url:"",description:""});
   const [panelOpen,setPanelOpen] = useState(false);
-
-  // ── Persist last-viewed tab ───────────────────────────────
-  useEffect(()=>{
-    localStorage.setItem(`wb_tab_${trip.id}`, tab);
-  },[tab, trip.id]);
 
   // ── Board syncing ─────────────────────────────────────────
   // versionRef:  the board version this screen last loaded or saved (null = none saved yet)
@@ -2337,6 +2350,29 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     return {...d, places:out};
   });
   const [insidePicker,setInsidePicker] = useState(null);   // id of the card being put inside
+  // Google Maps list link per day (kept on the day itself, so it moves with the day)
+  const [mapListDay,setMapListDay] = useState(null);       // column index of the open sheet
+  const [mapDraft,setMapDraft] = useState("");
+  const [mapErr,setMapErr] = useState("");
+  function openMapSheet(dayIdx) {
+    setMapDraft(itinerary?.[dayIdx+1]?.mapList || "");
+    setMapErr("");
+    setMapListDay(dayIdx);
+  }
+  function setDayMapList(dayIdx, url) {
+    setItinerary(prev=>prev.map((d,i)=>{
+      if(i!==dayIdx+1) return d;
+      if(url) return {...d, mapList:url};
+      const { mapList, ...rest } = d;
+      return rest;
+    }));
+  }
+  function saveMapDraft() {
+    const url = extractMapsLink(mapDraft);
+    if(!url) { setMapErr("That doesn't look like a Google Maps link. In Google Maps, open your list, tap Share, then Copy link."); return; }
+    setDayMapList(mapListDay, url);
+    setMapListDay(null);
+  }
 
   function putInside(cardId, targetId) {
     setItinerary(prev=>prev.map(d=>{
@@ -3435,19 +3471,34 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                         <span style={{ fontSize:"11px",color:"#aaa",fontWeight:700,marginLeft:"auto" }}>
                           {dayObj.places.length} item{dayObj.places.length!==1?"s":""}
                         </span>
-                        {/* Open in Maps button */}
-                        {dayObj.places.filter(p=>!isBoardOnly(p)).length>0&&(
-                          <a
-                            href={`https://www.google.com/maps/dir/${dayObj.places.filter(p=>!isBoardOnly(p)).map(p=>encodeURIComponent((p.name||"")+(p.area?", "+p.area:""))).join("/")}`}
-                            target="_blank" rel="noreferrer"
+                        {/* Google Maps list for this day */}
+                        {dayObj.mapList ? (<>
+                          <a href={dayObj.mapList} target="_blank" rel="noreferrer"
+                            title="Open this day's Google Maps list"
                             onClick={e=>e.stopPropagation()}
-                            style={{ fontSize:"11px",fontWeight:900,color:C.black,
+                            style={{ position:"relative", fontSize:"11px",fontWeight:900,color:C.black,
                               background:C.white,border:`2px solid ${C.black}`,
                               borderRadius:"999px",padding:"2px 8px",
                               boxShadow:`2px 2px 0 ${C.black}`,
                               textDecoration:"none",whiteSpace:"nowrap",flexShrink:0 }}>
                             🗺️
+                            <span style={{ position:"absolute",top:-4,right:-4,width:10,height:10,borderRadius:"50%",
+                              background:"#2EBD59",border:`2px solid ${C.black}` }}/>
                           </a>
+                          <button onClick={e=>{e.stopPropagation();openMapSheet(dayIdx);}}
+                            title="Change this day's map list" aria-label="Change this day's map list"
+                            style={{ fontSize:"11px",background:C.white,border:`2px solid ${C.black}`,
+                              borderRadius:"999px",padding:"2px 6px",cursor:"pointer",lineHeight:1.3,
+                              boxShadow:`2px 2px 0 ${C.black}`,flexShrink:0 }}>✏️</button>
+                        </>) : (
+                          <button onClick={e=>{e.stopPropagation();openMapSheet(dayIdx);}}
+                            title="Add a Google Maps list for this day" aria-label="Add a Google Maps list for this day"
+                            style={{ fontSize:"11px",fontWeight:900,color:C.black,cursor:"pointer",
+                              background:C.white,border:`2px solid ${C.black}`,
+                              borderRadius:"999px",padding:"2px 8px",lineHeight:1.3,
+                              boxShadow:`2px 2px 0 ${C.black}`,whiteSpace:"nowrap",flexShrink:0 }}>
+                            🗺️
+                          </button>
                         )}
                       </div>
                       {editingDayTitle===dayIdx?(
@@ -3710,6 +3761,81 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                 {d.editId ? "Save" : (isNote ? "＋ Add Note" : "＋ Add Card")}
               </button>
             </div>
+          </div>
+        </div>
+        );
+      })()}
+
+      {/* ── Day map list sheet ── */}
+      {mapListDay!==null && itinerary?.[mapListDay+1] && (()=>{
+        const dayObj = itinerary[mapListDay+1];
+        const places = dayObj.places.filter(p=>!isBoardOnly(p))
+          .flatMap(p=>[p, ...(p.inside||[]).map(c=>({...c, _in:true}))]);
+        const pill = { display:"inline-flex",alignItems:"center",gap:"4px",border:`2px solid ${C.black}`,
+          borderRadius:"999px",padding:"4px 12px",fontSize:"12px",fontWeight:900,cursor:"pointer",
+          boxShadow:`2px 2px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif",textDecoration:"none",color:C.black };
+        return (
+        <div onClick={()=>setMapListDay(null)}
+          style={{ position:"fixed",inset:0,background:"rgba(0,0,0,.6)",zIndex:1000,
+            display:"flex",alignItems:"center",justifyContent:"center",padding:"16px" }}>
+          <div onClick={e=>e.stopPropagation()}
+            style={{ background:C.white,border:`4px solid ${C.black}`,borderRadius:"24px",
+              boxShadow:`8px 8px 0 ${C.black}`,width:"100%",maxWidth:"420px",padding:"22px",
+              fontFamily:"'Nunito',sans-serif",maxHeight:"90vh",overflowY:"auto" }}>
+            <h3 style={{ fontWeight:900,fontSize:"20px",color:C.black,margin:"0 0 4px" }}>
+              🗺️ Day {dayObj.day} map list
+            </h3>
+            <p style={{ fontSize:"12px",color:"#666",fontWeight:700,margin:"0 0 14px",lineHeight:1.45 }}>
+              {dayObj.mapList
+                ? "Tapping 🗺️ on this day opens this Google Maps list."
+                : "Paste a Google Maps list link, and 🗺️ on this day will open it. You can add it any time."}
+              <br/>In Google Maps: <b>Saved</b> → your list → <b>Share</b> → <b>Copy link</b>.
+            </p>
+            {dayObj.mapList && (
+              <div style={{ display:"flex",gap:"8px",flexWrap:"wrap",marginBottom:"12px" }}>
+                <a href={dayObj.mapList} target="_blank" rel="noreferrer" style={{ ...pill, background:C.yellow }}>Open list ↗</a>
+                <button onClick={()=>{ setDayMapList(mapListDay, null); setMapDraft(""); }}
+                  style={{ ...pill, background:C.pink }}>Remove link</button>
+              </div>
+            )}
+            <input value={mapDraft} onChange={e=>{setMapDraft(e.target.value);setMapErr("");}}
+              onKeyDown={e=>{ if(e.key==="Enter") saveMapDraft(); }}
+              placeholder="Paste a Google Maps list link…"
+              style={{ width:"100%",boxSizing:"border-box",fontSize:"14px",fontWeight:700,
+                border:`3px solid ${C.black}`,borderRadius:"12px",padding:"10px 12px",
+                fontFamily:"'Nunito',sans-serif",outline:"none",background:C.cream }}/>
+            {mapErr && <p role="alert" style={{ color:"#C62828",fontSize:"12px",fontWeight:800,margin:"6px 0 0" }}>{mapErr}</p>}
+            <div style={{ display:"flex",gap:"8px",marginTop:"10px" }}>
+              <button onClick={()=>setMapListDay(null)}
+                style={{ flex:1,background:C.white,border:`3px solid ${C.black}`,borderRadius:"12px",
+                  padding:"10px",fontSize:"14px",fontWeight:900,cursor:"pointer",
+                  boxShadow:`3px 3px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif" }}>Close</button>
+              <button onClick={saveMapDraft} disabled={!mapDraft.trim() || mapDraft.trim()===dayObj.mapList}
+                style={{ flex:1,background:C.orange,color:C.white,border:`3px solid ${C.black}`,borderRadius:"12px",
+                  padding:"10px",fontSize:"14px",fontWeight:900,cursor:"pointer",
+                  opacity:(!mapDraft.trim() || mapDraft.trim()===dayObj.mapList)?0.5:1,
+                  boxShadow:`3px 3px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif" }}>
+                {dayObj.mapList ? "Save new link" : "Save link"}</button>
+            </div>
+            {places.length>0 && (
+              <div style={{ marginTop:"18px",borderTop:`2px dashed #ddd`,paddingTop:"12px" }}>
+                <div style={{ fontSize:"12px",fontWeight:900,color:"#888",marginBottom:"8px" }}>
+                  PLACES ON THIS DAY · open one to save it to your list
+                </div>
+                {places.map(p=>(
+                  <a key={p.id} href={placeMapsUrl(p)} target="_blank" rel="noreferrer"
+                    style={{ display:"flex",alignItems:"center",gap:"8px",textDecoration:"none",color:C.black,
+                      padding:"7px 10px",marginBottom:"5px",marginLeft:p._in?"18px":0,
+                      background:C.cream,border:`2px solid ${C.black}`,borderRadius:"10px",
+                      fontSize:"13px",fontWeight:800 }}>
+                    {p._in && <span style={{ color:"#999" }}>↳</span>}
+                    <PlaceIcon iconId={p.icon} size={15}/>
+                    <span style={{ flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{p.name}</span>
+                    <span style={{ fontSize:"11px",color:"#666",flexShrink:0 }}>Google Maps ↗</span>
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         );
