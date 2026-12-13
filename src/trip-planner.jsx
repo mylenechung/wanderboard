@@ -624,13 +624,12 @@ const isBoardOnly = p => !!(p && (p._isTitleCard || p._isNote));
 const NOTE_EMOJIS = ["📝","🍜","☕","🛍️","🚌","🚆","🏨","⏰","💡","⚠️","💴","❤️"];
 const escHtml = t => String(t||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 
-function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onDragStart, onMoveUp, onMoveDown, onTapMove, isTapSelected, onEditCard, onDuplicate,
+function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onMoveUp, onMoveDown, onEditCard, onDuplicate,
                          onPutInside, onTakeOut, renderInside, forceOpenInside, isInside }) {
   const [open, setOpen] = useState(false);
   const [insideOpen, setInsideOpen] = useState(false);
   const insideCount = (loc.inside||[]).length;
   const showInside = insideCount>0 && (insideOpen || forceOpenInside);
-  const isMobile = useIsMobile();
 
   // Small round buttons used on title cards and notes
   const miniBtn = (label, title, onClick, light) => (
@@ -643,7 +642,7 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
   // ── Note card (free text, lives only on the board) ──
   if(loc._isNote) {
     return (
-      <div draggable onDragStart={onDragStart}
+      <div
         style={{ background:"#FFF6C2", border:`3px solid ${C.black}`, borderRadius:"12px",
           boxShadow:`3px 3px 0 ${C.black}`, marginBottom:"8px", padding:"10px 12px 8px",
           cursor:"grab", transition:"transform .1s" }}
@@ -670,7 +669,7 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
     const bg = loc._titleColor || "#111";
     const textColor = (bg===C.yellow||bg===C.lime||bg===C.cyan) ? C.black : C.white;
     return (
-      <div draggable onDragStart={onDragStart}
+      <div
         style={{ background:bg, border:`3px solid ${C.black}`, borderRadius:"12px",
           boxShadow:`3px 3px 0 ${C.black}`, marginBottom:"8px", padding:"8px 12px",
           display:"flex", alignItems:"center", gap:"8px", cursor:"grab",
@@ -704,20 +703,18 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
 
   return (
     <div
-      draggable={!!onDragStart}
-      onDragStart={onDragStart}
       style={{
-        background:   isTapSelected ? C.orange+"22" : C.white,
-        border:       isTapSelected ? `3px solid ${C.orange}` : `3px solid ${C.black}`,
+        background:   C.white,
+        border:       `3px solid ${C.black}`,
         borderRadius: "14px",
         boxShadow:    isInside ? `2px 2px 0 ${C.black}` : `4px 4px 0 ${C.black}`,
         marginBottom: isInside ? "6px" : "10px",
         overflow:     "hidden",
         transition:   "box-shadow .1s,transform .1s,border .1s,background .1s",
-        cursor:       "grab",
+        cursor:       isInside ? "default" : "grab",
       }}
-      onMouseEnter={e=>{ e.currentTarget.style.transform="translate(-2px,-2px)"; e.currentTarget.style.boxShadow=`6px 6px 0 ${C.black}`; }}
-      onMouseLeave={e=>{ e.currentTarget.style.transform="none"; e.currentTarget.style.boxShadow=`4px 4px 0 ${C.black}`; }}
+      onMouseEnter={e=>{ if(isInside) return; e.currentTarget.style.transform="translate(-2px,-2px)"; e.currentTarget.style.boxShadow=`6px 6px 0 ${C.black}`; }}
+      onMouseLeave={e=>{ if(isInside) return; e.currentTarget.style.transform="none"; e.currentTarget.style.boxShadow=`4px 4px 0 ${C.black}`; }}
     >
       {/* ── Collapsed header ── */}
       <div
@@ -774,15 +771,6 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
         {/* Move arrows + move button + chevron */}
         <div style={{ display:"flex",flexDirection:"column",alignItems:"flex-end",gap:"3px",flexShrink:0 }}>
           <div style={{ display:"flex",alignItems:"center",gap:"4px" }}>
-            {isMobile && onTapMove&&(
-              <button onClick={e=>{e.stopPropagation();onTapMove();}}
-                title="Move to another day"
-                style={{ background:isTapSelected?C.orange:C.yellow,
-                  border:`2px solid ${C.black}`,borderRadius:"6px",
-                  cursor:"pointer",padding:"2px 6px",fontSize:"12px",
-                  boxShadow:`2px 2px 0 ${C.black}`,fontWeight:900,lineHeight:1,
-                  transition:"background .1s" }}>🔀</button>
-            )}
             <div style={{ display:"flex",flexDirection:"column",gap:"1px" }}>
               {onMoveUp&&<button onClick={e=>{e.stopPropagation();onMoveUp();}}
                 style={{ background:C.cream,border:`1px solid ${C.black}`,borderRadius:"4px",
@@ -893,7 +881,7 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
 
       {/* ── Places inside this one (folded by default) ── */}
       {showInside && renderInside && (
-        <div onClick={e=>e.stopPropagation()}
+        <div onClick={e=>e.stopPropagation()} data-no-drag=""
           style={{ margin:"0 10px 10px 18px", paddingLeft:"10px",
             borderLeft:`3px dashed ${C.black}`, cursor:"default" }}>
           {renderInside()}
@@ -1821,9 +1809,6 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   const [itineraryLoaded,setItineraryLoaded] = useState(false);
   const [archived,setArchived] = useState([]);
   const [archiveOpen,setArchiveOpen] = useState(false);
-  const [dragInfo,setDragInfo] = useState(null);
-  const [colDragIdx,setColDragIdx] = useState(null); // for dragging entire day columns
-  const [tapSelected,setTapSelected] = useState(null); // {dayIdx, locIdx} for mobile tap-to-place
   const [dayTitles,setDayTitles] = useState({});
   const [dayNotes,setDayNotes] = useState({});
   const [editingDayTitle,setEditingDayTitle] = useState(null);
@@ -2076,61 +2061,261 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   }
 
   // ── Itinerary ─────────────────────────────────────────────
-  function handleDragStart(e,dayIdx,locIdx) {
-    setDragInfo({dayIdx,locIdx});
-    e.dataTransfer.effectAllowed="move";
+  // ── Drag and drop (mouse and touch, one system for both) ──────────
+  // Mouse: press and move. Touch: hold still ~⅓ s, then move (moving sooner just scrolls).
+  // Cards are found by id, so search and member filters never pick the wrong card.
+  const isMobileView = useIsMobile();
+  const [drag,setDrag] = useState(null);   // {kind:"card",id,h,target:{bucket,beforeId}} | {kind:"day",from,to}
+  const dragRef = useRef(null);            // the press/drag in progress (not React state: changes every move)
+  const colsRef = useRef(null);            // the sideways-scrolling row of days
+  const dragApi = useRef({});
+
+  function pressStart(e, info) {
+    if(dragRef.current) return;
+    if(e.type==="mousedown" && e.button!==0) return;
+    if(e.target.closest("button,a,input,textarea,select,[data-no-drag]")) return;
+    const pt = e.touches ? e.touches[0] : e;
+    const el = info.kind==="day" ? e.currentTarget.closest("[data-day-col]") : e.currentTarget;
+    if(!el || !pt) return;
+    if(!e.touches) e.preventDefault();      // no text selection or image drag with the mouse
+    const d = { info, el, touch:!!e.touches, sx:pt.clientX, sy:pt.clientY, x:pt.clientX, y:pt.clientY, active:false };
+    dragRef.current = d;
+    if(d.touch) d.timer = setTimeout(activateDrag, 350);
   }
-  // dayIdx -1 = unassigned panel (maps to itinerary[0])
-  function bucketIdx(dayIdx) { return dayIdx === -1 ? 0 : dayIdx + 1; }
-  function handleDrop(e,targetDay,targetIdx=null) {
-    e.preventDefault();
-    if(!dragInfo) return;
-    const {dayIdx,locIdx} = dragInfo;
-    const fromBucket = bucketIdx(dayIdx);
-    const toBucket = bucketIdx(targetDay);
-    const newIt = itinerary.map(d=>({...d,places:[...d.places]}));
-    const [moved] = newIt[fromBucket].places.splice(locIdx,1);
-    if(targetIdx!==null && toBucket===fromBucket) {
-      const insertAt = targetIdx > locIdx ? targetIdx-1 : targetIdx;
-      newIt[toBucket].places.splice(insertAt,0,moved);
-    } else if(targetIdx!==null) {
-      newIt[toBucket].places.splice(targetIdx,0,moved);
+
+  function activateDrag() {
+    const d = dragRef.current;
+    if(!d || d.active) return;
+    d.active = true;
+    clearTimeout(d.timer);
+    const r = d.el.getBoundingClientRect();
+    d.offX = d.sx - r.left; d.offY = d.sy - r.top;
+    const g = d.el.cloneNode(true);
+    Object.assign(g.style, {
+      position:"fixed", left:"0", top:"0", margin:"0", zIndex:"3000", pointerEvents:"none",
+      width:r.width+"px", height:(d.info.kind==="day" ? Math.min(r.height,320) : r.height)+"px",
+      overflow:"hidden", opacity:"0.96", transition:"none",
+      filter:"drop-shadow(8px 10px 0 rgba(0,0,0,.22))",
+    });
+    document.body.appendChild(g);
+    d.ghost = g;
+    placeGhost();
+    try { navigator.vibrate && navigator.vibrate(12); } catch(_) {}
+    document.body.style.userSelect = "none";
+    document.body.style.webkitUserSelect = "none";
+    if(d.info.kind==="card") {
+      // on phones the Unassigned drawer covers the days: slide it away
+      if(d.info.bucket===0 && window.innerWidth<=600 && panelOpen) { setPanelOpen(false); d.drawerClosing = true; }
+      let next = d.el.nextElementSibling;
+      while(next && !next.dataset.cardId) next = next.nextElementSibling;
+      d.target = { bucket:d.info.bucket, beforeId: next ? next.dataset.cardId : null };
+      setDrag({ kind:"card", id:d.info.id, h:r.height, target:d.target });
     } else {
-      newIt[toBucket].places.push(moved);
+      d.to = d.info.dayIdx;
+      setDrag({ kind:"day", from:d.info.dayIdx, to:d.to });
     }
-    setItinerary(newIt);
-    setDragInfo(null);
+    d.raf = requestAnimationFrame(autoScrollTick);
   }
-  // ── Mobile tap-to-place ───────────────────────────────────
-  function handleTapSelect(dayIdx, locIdx) {
-    setTapSelected(prev =>
-      prev && prev.dayIdx===dayIdx && prev.locIdx===locIdx ? null : {dayIdx, locIdx}
-    );
+
+  function placeGhost() {
+    const d = dragRef.current;
+    if(!d?.ghost) return;
+    d.ghost.style.transform = `translate(${d.x-d.offX}px,${d.y-d.offY}px) rotate(2.5deg) scale(1.02)`;
   }
-  function handleTapDrop(targetDay) {
-    if(!tapSelected) return;
-    const {dayIdx, locIdx} = tapSelected;
-    const fromBucket = bucketIdx(dayIdx);
-    const toBucket = bucketIdx(targetDay);
-    if(fromBucket===toBucket) { setTapSelected(null); return; }
-    const newIt = itinerary.map(d=>({...d,places:[...d.places]}));
-    const [moved] = newIt[fromBucket].places.splice(locIdx,1);
-    newIt[toBucket].places.push(moved);
-    setItinerary(newIt);
-    setTapSelected(null);
+
+  function updateDropTarget() {
+    const d = dragRef.current;
+    if(!d?.active) return;
+    if(d.info.kind==="card") {
+      // the drop zone under the finger (skipping the drawer while it slides away on phones)
+      let zone = null;
+      for(const el of document.elementsFromPoint(d.x, d.y)) {
+        const z = el.closest("[data-drop-bucket]");
+        if(!z || (d.drawerClosing && z.closest("#wb-unassigned-scroll"))) continue;
+        zone = z; break;
+      }
+      if(!zone) return;                                  // keep the last good spot
+      const bucket = +zone.dataset.dropBucket;
+      const list = zone.dataset.dropList!==undefined ? zone.querySelector("[data-card-list]") : zone;
+      const cards = list ? [...list.children].filter(c=>c.dataset.cardId && c.dataset.cardId!==d.info.id) : [];
+      let beforeId = null;
+      const listTop = list ? list.getBoundingClientRect().top : 0;
+      if(zone.dataset.dropTop!==undefined && d.y < listTop) beforeId = cards[0]?.dataset.cardId || null;
+      else if(zone.dataset.dropEnd===undefined) {
+        // Over the gap: keep the spot. Top half of a card: above it. Bottom half: below it.
+        const gap = list?.querySelector(":scope > [data-drop-gap]");
+        const gr = gap?.getBoundingClientRect();
+        if(gr && d.y >= gr.top-5 && d.y <= gr.bottom+5) return;
+        for(let i=0; i<cards.length; i++) {
+          const r = cards[i].getBoundingClientRect();
+          if(d.y < r.top) { beforeId = cards[i].dataset.cardId; break; }
+          if(d.y <= r.bottom) {
+            beforeId = d.y < r.top + r.height/2 ? cards[i].dataset.cardId : (cards[i+1]?.dataset.cardId || null);
+            break;
+          }
+        }
+      }
+      if(d.target.bucket!==bucket || d.target.beforeId!==beforeId) {
+        d.target = { bucket, beforeId };
+        setDrag(prev => prev ? {...prev, target:d.target} : prev);
+      }
+    } else {
+      const cols = colsRef.current ? [...colsRef.current.querySelectorAll(":scope > [data-day-col]")] : [];
+      if(!cols.length) return;
+      let to = 0, best = Infinity;
+      cols.forEach((c,i)=>{
+        const r = c.getBoundingClientRect();
+        const dist = d.x < r.left ? r.left-d.x : d.x > r.right ? d.x-r.right : 0;
+        if(dist < best) { best = dist; to = i; }
+      });
+      if(to!==d.to) { d.to = to; setDrag(prev => prev ? {...prev, to} : prev); }
+    }
   }
+
+  function autoScrollTick() {
+    const d = dragRef.current;
+    if(!d?.active) return;
+    const edge = 70, max = 16;
+    const speed = gap => Math.min(max, Math.ceil(max*(1-Math.max(gap,0)/edge)));
+    const sc = colsRef.current;
+    if(sc) {
+      const r = sc.getBoundingClientRect();
+      const left = Math.max(r.left,0), right = Math.min(r.right, window.innerWidth);
+      if(d.y > r.top-40 && d.y < r.bottom+40) {
+        if(d.x >= left-10 && d.x < left+edge) sc.scrollLeft -= speed(d.x-left);
+        else if(d.x > right-edge) sc.scrollLeft += speed(right-d.x);
+      }
+    }
+    const panel = document.getElementById("wb-unassigned-scroll");
+    const pr = panel?.getBoundingClientRect();
+    if(pr && pr.right>0 && d.x>pr.left && d.x<pr.right) {
+      if(d.y < pr.top+edge) panel.scrollTop -= speed(d.y-pr.top);
+      else if(d.y > pr.bottom-edge) panel.scrollTop += speed(pr.bottom-d.y);
+    } else {
+      if(d.y < edge) window.scrollBy(0, -speed(d.y));
+      else if(d.y > window.innerHeight-edge) window.scrollBy(0, speed(window.innerHeight-d.y));
+    }
+    updateDropTarget();
+    d.raf = requestAnimationFrame(autoScrollTick);
+  }
+
+  function moveCardTo(id, bucket, beforeId) {
+    setItinerary(prev=>{
+      if(!prev?.[bucket]) return prev;
+      let card = null;
+      const out = prev.map(d=>{
+        const i = d.places.findIndex(p=>p.id===id);
+        if(i<0) return d;
+        card = d.places[i];
+        return {...d, places:d.places.filter(p=>p.id!==id)};
+      });
+      if(!card) return prev;
+      const list = [...out[bucket].places];
+      const at = beforeId ? list.findIndex(p=>p.id===beforeId) : -1;
+      list.splice(at<0 ? list.length : at, 0, card);
+      out[bucket] = {...out[bucket], places:list};
+      return out;
+    });
+  }
+
+  dragApi.current.move = e => {
+    const d = dragRef.current;
+    if(!d) return;
+    const pt = e.touches ? e.touches[0] : e;
+    if(!pt) return;
+    d.x = pt.clientX; d.y = pt.clientY;
+    if(!d.active) {
+      const dist = Math.hypot(d.x-d.sx, d.y-d.sy);
+      if(d.touch) { if(dist>10) { clearTimeout(d.timer); dragRef.current = null; } return; }  // a scroll, not a drag
+      if(dist<5) return;
+      activateDrag();
+    }
+    if(e.cancelable) e.preventDefault();     // keep the page still while a card is held
+    placeGhost();
+    updateDropTarget();
+  };
+  dragApi.current.end = e => {
+    const d = dragRef.current;
+    if(!d) return;
+    clearTimeout(d.timer);
+    dragRef.current = null;
+    if(!d.active) return;                    // it was a normal tap or click
+    // use the exact spot where the card was let go
+    const pt = e?.changedTouches ? e.changedTouches[0] : (e && "clientX" in e ? e : null);
+    if(pt) { d.x = pt.clientX; d.y = pt.clientY; dragRef.current = d; updateDropTarget(); dragRef.current = null; }
+    cancelAnimationFrame(d.raf);
+    d.ghost?.remove();
+    document.body.style.userSelect = "";
+    document.body.style.webkitUserSelect = "";
+    if(e?.cancelable) e.preventDefault();
+    // swallow the click that follows letting go, so the card doesn't open or close
+    const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener("click", swallow, true);
+    setTimeout(()=>window.removeEventListener("click", swallow, true), 400);
+    if(e?.type!=="touchcancel") {
+      if(d.info.kind==="card") moveCardTo(d.info.id, d.target.bucket, d.target.beforeId);
+      else handleColumnReorder(d.info.dayIdx, d.to);
+    }
+    setDrag(null);
+  };
+  useEffect(()=>{
+    const move = e => dragApi.current.move(e);
+    const end  = e => dragApi.current.end(e);
+    const noMenu = e => { if(dragRef.current) e.preventDefault(); };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", end);
+    window.addEventListener("touchmove", move, {passive:false});
+    window.addEventListener("touchend", end);
+    window.addEventListener("touchcancel", end);
+    window.addEventListener("contextmenu", noMenu);
+    return ()=>{
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", end);
+      window.removeEventListener("touchmove", move);
+      window.removeEventListener("touchend", end);
+      window.removeEventListener("touchcancel", end);
+      window.removeEventListener("contextmenu", noMenu);
+      const d = dragRef.current;
+      if(d) { clearTimeout(d.timer); cancelAnimationFrame(d.raf); d.ghost?.remove(); }
+    };
+  },[]);
+
+  // What a board card needs to be draggable, plus the gap shown where it will land
+  const pressProps = (loc, bucket) => ({
+    "data-card-id": loc.id,
+    onMouseDown: e=>pressStart(e, {kind:"card", id:loc.id, bucket}),
+    onTouchStart: e=>pressStart(e, {kind:"card", id:loc.id, bucket}),
+    style: {
+      WebkitTouchCallout:"none", WebkitUserSelect:"none", userSelect:"none",
+      ...(drag?.kind==="card" && drag.id===loc.id ? {height:0, overflow:"hidden", opacity:0} : {}),
+    },
+  });
+  const dropGap = (bucket, beforeId) =>
+    drag?.kind==="card" && drag.target.bucket===bucket && drag.target.beforeId===beforeId ? (
+      <div key="drop-gap" data-drop-gap="" style={{ height:Math.max(36, drag.h-4), marginBottom:"10px",
+        border:`3px dashed ${C.orange}`, borderRadius:"14px", background:C.orange+"14" }}/>
+    ) : null;
 
   function handleColumnReorder(fromIdx, toIdx) {
     if(fromIdx===toIdx) return;
     // itinerary[0] is unassigned pool, day columns start at index 1
     const newIt = [...itinerary];
-    const fromBucket = fromIdx + 1;
-    const toBucket   = toIdx   + 1;
-    const [moved] = newIt.splice(fromBucket, 1);
-    newIt.splice(toBucket, 0, moved);
-    // Renumber day field to match new positions
-    const renumbered = newIt.map((d,i) => i===0 ? d : {...d, day:i});
-    setItinerary(renumbered);
+    const [moved] = newIt.splice(fromIdx+1, 1);
+    newIt.splice(toIdx+1, 0, moved);
+    // Renumber day field to match new positions (dates follow the position)
+    setItinerary(newIt.map((d,i) => i===0 ? d : {...d, day:i}));
+    // The day's title and note travel with its cards
+    const n = newIt.length-1;
+    const reKey = obj => {
+      const arr = Array.from({length:n}, (_,i)=>obj?.[i]);
+      const [m] = arr.splice(fromIdx, 1);
+      arr.splice(toIdx, 0, m);
+      const out = {};
+      arr.forEach((v,i)=>{ if(v) out[i] = v; });
+      return out;
+    };
+    setDayTitles(t=>reKey(t));
+    setDayNotes(t=>reKey(t));
   }
   // ── Places inside places ──────────────────────────────────
   // A main card keeps the cards inside it in `inside` (one level only).
@@ -2247,13 +2432,6 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     setDupCard(null); setDupDays([]);
   }
 
-  function handleArchiveCard(dayIdx, locIdx) {
-    const bucket = bucketIdx(dayIdx);
-    const newIt = itinerary.map(d=>({...d,places:[...d.places]}));
-    const [card] = newIt[bucket].places.splice(locIdx,1);
-    setItinerary(newIt);
-    setArchived(prev=>[...prev, card]);
-  }
   function handleRestoreCard(archIdx) {
     const card = archived[archIdx];
     setArchived(prev=>prev.filter((_,i)=>i!==archIdx));
@@ -2272,15 +2450,6 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
         .then(()=>onUpdateTrip({...tripRef.current, locations:(tripRef.current.locations||[]).filter(l=>l.id!==card.id)}))
         .catch(console.error);
     }
-  }
-
-  function handleMoveCard(fromDay,fromIdx,toDay,toIdx) {
-    const fromBucket = bucketIdx(fromDay);
-    const toBucket = bucketIdx(toDay);
-    const newIt = itinerary.map(d=>({...d,places:[...d.places]}));
-    const [moved] = newIt[fromBucket].places.splice(fromIdx,1);
-    newIt[toBucket].places.splice(toIdx,0,moved);
-    setItinerary(newIt);
   }
 
   // ── Docs mutations ────────────────────────────────────────
@@ -2337,71 +2506,91 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
           🔄 {syncNotice}
         </div>
       )}
-      {/* Top bar */}
-      <div style={{ background:C.black,padding:"12px 20px",display:"flex",
-        alignItems:"center",gap:"12px",flexWrap:"wrap",
-        position:"sticky",top:0,zIndex:100,borderBottom:`3px solid ${C.black}` }}>
-        <button onClick={onLeave} style={{ background:C.yellow,border:`3px solid ${C.yellow}`,
-          borderRadius:"999px",cursor:"pointer",color:C.black,fontWeight:900,
-          fontSize:"14px",padding:"7px 16px",fontFamily:"'Nunito',sans-serif" }}>← Back</button>
-        <div style={{ flex:1,minWidth:0 }}>
-          <h1 style={{ fontFamily:"'Nunito',sans-serif",fontWeight:900,
-            fontSize:"clamp(15px,3vw,20px)",color:C.white,margin:0,lineHeight:1.2 }}>{trip.name}</h1>
-          <p style={{ color:"#aaa",margin:0,fontSize:"12px",fontWeight:700 }}>
-            📍 {trip.location} · {days} days
-          </p>
-        </div>
-        {/* Member blobs */}
-        <div style={{ display:"flex",alignItems:"center" }}>
-          {trip.members.map(m=>(
-            <div key={m.id} title={m.name} style={{
-              width:36,height:36,borderRadius:"50%",overflow:"hidden",marginLeft:"-6px",
-              border:`3px solid ${m.id===currentMember.id?C.yellow:C.black}`,flexShrink:0,
-              background:m.avatar?m.avatar.color:C.yellow,
-            }}>
-              {m.avatar
-                ? <Blob size={36} mood={m.avatar.mood} color={m.avatar.color} avatarId={m.avatar.id||m.id}/>
-                : <div style={{ display:"flex",alignItems:"center",justifyContent:"center",height:"100%",fontSize:"18px" }}>👤</div>
-              }
+      {/* Top bar: one row on desktop, two tidy rows on phones */}
+      {(()=>{
+        const m = isMobileView;
+        const backBtn = (
+          <button onClick={onLeave} style={{ background:C.yellow,border:`3px solid ${C.yellow}`,
+            borderRadius:"999px",cursor:"pointer",color:C.black,fontWeight:900,flexShrink:0,
+            fontSize: m?"13px":"14px",padding: m?"5px 12px":"7px 16px",fontFamily:"'Nunito',sans-serif" }}>← Back</button>
+        );
+        const oneLine = m ? { whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis" } : {};
+        const titleBlock = (
+          <div style={{ flex:1,minWidth:0 }}>
+            <h1 title={trip.name} style={{ fontFamily:"'Nunito',sans-serif",fontWeight:900,
+              fontSize: m?"17px":"clamp(15px,3vw,20px)",color:C.white,margin:0,lineHeight:1.2, ...oneLine }}>{trip.name}</h1>
+            <p style={{ color:"#aaa",margin:0,fontSize:"12px",fontWeight:700, ...oneLine }}>
+              📍 {trip.location} · {days} days
+            </p>
+          </div>
+        );
+        const size = m ? 30 : 36;
+        const blobs = (
+          <div style={{ display:"flex",alignItems:"center",paddingLeft:"6px",
+            ...(m ? { flex:1,minWidth:0,overflowX:"auto",scrollbarWidth:"none",padding:"2px 0 2px 6px" } : {}) }}>
+            {trip.members.map(mb=>(
+              <div key={mb.id} title={mb.name} style={{
+                width:size,height:size,borderRadius:"50%",overflow:"hidden",marginLeft:"-6px",
+                border:`3px solid ${mb.id===currentMember.id?C.yellow:C.black}`,flexShrink:0,
+                background:mb.avatar?mb.avatar.color:C.yellow,
+              }}>
+                {mb.avatar
+                  ? <Blob size={size} mood={mb.avatar.mood} color={mb.avatar.color} avatarId={mb.avatar.id||mb.id}/>
+                  : <div style={{ display:"flex",alignItems:"center",justifyContent:"center",height:"100%",fontSize:m?"15px":"18px" }}>👤</div>
+                }
+              </div>
+            ))}
+          </div>
+        );
+        const mePill = (
+          <div style={{ background:C.orange,border:`3px solid ${C.yellow}`,borderRadius:"999px",
+            padding: m?"3px 10px":"5px 14px",fontSize:"12px",fontWeight:900,color:C.white,
+            display:"flex",alignItems:"center",gap:"6px",flexShrink:0,maxWidth: m?"40vw":"none" }}>
+            {currentMember.avatar&&<Blob size={m?20:24} mood={currentMember.avatar.mood} color={currentMember.avatar.color} avatarId={currentMember.avatar.id||currentMember.id}/>}
+            <span style={{ overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{currentMember.name}</span>
+          </div>
+        );
+        const ghostBtn = (label, title, onClick, hover) => (
+          <button onClick={onClick} title={title} aria-label={title} style={{
+            background:"none",border:`2px solid #555`,borderRadius:"999px",
+            cursor:"pointer",padding: m?"4px 10px":"5px 12px",fontSize: m?"12px":"11px",fontWeight:900,
+            color:"#aaa",fontFamily:"'Nunito',sans-serif",flexShrink:0,whiteSpace:"nowrap",
+            transition:"all .15s"
+          }}
+          onMouseEnter={e=>{e.currentTarget.style.borderColor=hover;e.currentTarget.style.color=hover}}
+          onMouseLeave={e=>{e.currentTarget.style.borderColor="#555";e.currentTarget.style.color="#aaa"}}
+          >{label}</button>
+        );
+        const notYou = ghostBtn("Not you?", "Switch user", onSwitchUser, C.yellow);
+        const membersBtn = ghostBtn(m ? <span style={{ fontSize:"17px",lineHeight:1 }}>👥</span> : "👥 Members", "Manage members", ()=>setShowManageMembers(true), C.cyan);
+        const bar = { background:C.black,borderBottom:`3px solid ${C.black}`,zIndex:100 };
+        return m ? (
+          <div style={{ ...bar, padding:"10px 12px 10px", position:"relative" }}>
+            <div style={{ display:"flex",alignItems:"center",gap:"10px" }}>
+              {backBtn}{titleBlock}{membersBtn}
             </div>
-          ))}
-        </div>
-        <div style={{ background:C.orange,border:`3px solid ${C.yellow}`,borderRadius:"999px",
-          padding:"5px 14px",fontSize:"12px",fontWeight:900,color:C.white,
-          display:"flex",alignItems:"center",gap:"6px",flexShrink:0 }}>
-          {currentMember.avatar&&<Blob size={24} mood={currentMember.avatar.mood} color={currentMember.avatar.color} avatarId={currentMember.avatar.id||currentMember.id}/>}
-          {currentMember.name}
-        </div>
-        <button onClick={onSwitchUser} title="Switch user" style={{
-          background:"none",border:`2px solid #555`,borderRadius:"999px",
-          cursor:"pointer",padding:"5px 12px",fontSize:"11px",fontWeight:900,
-          color:"#aaa",fontFamily:"'Nunito',sans-serif",flexShrink:0,
-          transition:"all .15s"
-        }}
-        onMouseEnter={e=>{e.currentTarget.style.borderColor=C.yellow;e.currentTarget.style.color=C.yellow}}
-        onMouseLeave={e=>{e.currentTarget.style.borderColor="#555";e.currentTarget.style.color="#aaa"}}
-        >Not you?</button>
-        <button onClick={()=>setShowManageMembers(true)} title="Manage members" style={{
-          background:"none",border:`2px solid #555`,borderRadius:"999px",
-          cursor:"pointer",padding:"5px 12px",fontSize:"11px",fontWeight:900,
-          color:"#aaa",fontFamily:"'Nunito',sans-serif",flexShrink:0,
-          transition:"all .15s"
-        }}
-        onMouseEnter={e=>{e.currentTarget.style.borderColor=C.cyan;e.currentTarget.style.color=C.cyan}}
-        onMouseLeave={e=>{e.currentTarget.style.borderColor="#555";e.currentTarget.style.color="#aaa"}}
-        >👥 Members</button>
-      </div>
+            <div style={{ display:"flex",alignItems:"center",gap:"8px",marginTop:"10px" }}>
+              {blobs}{mePill}{notYou}
+            </div>
+          </div>
+        ) : (
+          <div style={{ ...bar, padding:"12px 20px",display:"flex",alignItems:"center",gap:"12px",
+            flexWrap:"wrap",position:"sticky",top:0 }}>
+            {backBtn}{titleBlock}{blobs}{mePill}{notYou}{membersBtn}
+          </div>
+        );
+      })()}
 
       {/* Tabs */}
       <div style={{ background:C.white,borderBottom:`3px solid ${C.black}`,
-        display:"flex",padding:"0 20px",position:"sticky",top:"57px",zIndex:99 }}>
+        display:"flex",padding: isMobileView?"0 6px":"0 20px",position:"sticky",top: isMobileView?0:"57px",zIndex:99 }}>
         {[["places",ASSETS.tab_places,"Places"],["itinerary",ASSETS.tab_itinerary,"Itinerary"],["docs",ASSETS.tab_docs,"Docs & Checklist"]].map(([t,tabImg,label])=>(
           <button key={t} onClick={()=>{setTab(t);setSearchQuery("");}} style={{
             background:  tab===t?C.yellow:"transparent",
             border:      "none",
             borderBottom:tab===t?`4px solid ${C.black}`:"4px solid transparent",
             cursor:      "pointer",
-            padding:     "14px 22px",
+            padding:     isMobileView ? "12px 10px" : "14px 22px",
             fontFamily:  "'Nunito',sans-serif",
             fontWeight:  900,
             fontSize:    "14px",
@@ -2844,7 +3033,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
           {/* ── COLLAPSIBLE DRAWER (fixed, left side) ── */}
           <div style={{
             position:"fixed",
-            top:"110px",
+            top: isMobileView ? "196px" : "110px",
             left: panelOpen ? "0px" : "-302px",
             width:"330px",
             bottom:0,
@@ -2864,7 +3053,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
               boxShadow:`4px 4px 0 ${C.black}`,
               display:"flex", flexDirection:"column",
               overflowY:"auto",
-            }}>
+            }} id="wb-unassigned-scroll">
               {/* Header */}
               <div style={{ padding:"14px 16px 10px", borderBottom:`2px solid #eee`, flexShrink:0 }}>
                 <div style={{ fontWeight:900, fontSize:"15px", color:C.black,
@@ -2878,59 +3067,30 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                 </div>
                 <p style={{ fontSize:"11px", color:"#999", fontWeight:700, margin:"4px 0 0",
                   fontFamily:"'Nunito',sans-serif" }}>
-                  {tapSelected?.dayIdx===-1 ? (
-                    <span>
-                      ✓ Selected! Now tap a day column →
-                      <button onClick={e=>{e.stopPropagation();setTapSelected(null);}}
-                        style={{ marginLeft:"6px",background:"none",border:"none",
-                          cursor:"pointer",fontWeight:900,fontSize:"11px",color:C.orange,
-                          fontFamily:"'Nunito',sans-serif",padding:0 }}>✕ cancel</button>
-                    </span>
-                  ) : tapSelected ? (
-                    <span>
-                      ✓ Selected! Tap any day column →
-                      <button onClick={e=>{e.stopPropagation();setTapSelected(null);}}
-                        style={{ marginLeft:"6px",background:"none",border:"none",
-                          cursor:"pointer",fontWeight:900,fontSize:"11px",color:C.orange,
-                          fontFamily:"'Nunito',sans-serif",padding:0 }}>✕ cancel</button>
-                    </span>
-                  ) : "Drag to a day → or tap card to select"}
+                  {isMobileView ? "Hold a card, then drag it to a day →" : "Drag a card to a day →"}
                 </p>
               </div>
 
               {/* Place list */}
-              <div style={{ padding:"10px", flex:1 }}
-                onDragOver={e=>{e.preventDefault();e.currentTarget.style.background="#FFF5E4"}}
-                onDragLeave={e=>{e.currentTarget.style.background="transparent"}}
-                onDrop={e=>{e.currentTarget.style.background="transparent";handleDrop(e,-1)}}>
+              <div style={{ padding:"10px", flex:1, minHeight:"80px" }} data-drop-bucket="0">
                 {(itinerary?itinerary[0]?.places||[]:[]).length===0&&(
                   <p style={{ color:"#ccc",fontSize:"12px",textAlign:"center",
                     padding:"20px 0",fontWeight:800,fontStyle:"italic" }}>All placed! ✓</p>
                 )}
                 {(itinerary?itinerary[0]?.places||[]:[])
                   .filter(loc=>!searchQuery||[loc,...(loc.inside||[])].some(c=>c.name.toLowerCase().includes(searchQuery.toLowerCase())))
-                  .map((loc,locIdx)=>{
-                  const isTapSel = tapSelected?.dayIdx===-1 && tapSelected?.locIdx===locIdx;
-                  return (
-                  <div key={loc.id}
-                    onDragOver={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.style.borderTop=`3px solid ${C.orange}`;}}
-                    onDragLeave={e=>{e.currentTarget.style.borderTop="3px solid transparent";}}
-                    onDrop={e=>{e.currentTarget.style.borderTop="3px solid transparent";e.stopPropagation();handleDrop(e,-1,locIdx);}}>
+                  .flatMap(loc=>[dropGap(0, loc.id), (
+                  <div key={loc.id} {...pressProps(loc, 0)}>
                     <ItineraryCard loc={loc} currentMember={currentMember}
                       members={trip.members} onVote={handleToggleVote}
                       onEdit={setEditLoc}
                       onDelete={removeBoardCard}
                       onEditCard={openEditCard} onDuplicate={setDupCard}
                       {...insideProps(loc, !!searchQuery && (loc.inside||[]).some(c=>c.name.toLowerCase().includes(searchQuery.toLowerCase())))}
-                      onArchive={()=>handleArchiveCard(-1,locIdx)}
-                      onMoveUp={locIdx>0?()=>handleMoveCard(-1,locIdx,-1,locIdx-1):null}
-                      onMoveDown={locIdx<(itinerary?itinerary[0]?.places?.length||0:0)-1?()=>handleMoveCard(-1,locIdx,-1,locIdx+1):null}
-                      onDragStart={e=>handleDragStart(e,-1,locIdx)}
-                      onTapMove={()=>handleTapSelect(-1,locIdx)}
-                      isTapSelected={isTapSel}/>
+                      onArchive={()=>archiveById(loc.id)}/>
                   </div>
-                  );
-                })}
+                  )])}
+                {dropGap(0, null)}
               </div>
 
               {/* ── Archived drawer ── */}
@@ -3016,10 +3176,11 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
             {/* Toggle tab — always peeks out on right edge */}
             <div
               onClick={()=>setPanelOpen(o=>!o)}
+              data-drop-bucket="0" data-drop-end=""
               style={{
                 width:"28px", flexShrink:0,
                 alignSelf:"flex-start", marginTop:"20px",
-                background:C.yellow,
+                background: drag?.kind==="card" && drag.target.bucket===0 && !panelOpen ? C.orange : C.yellow,
                 border:`3px solid ${C.black}`, borderLeft:"none",
                 borderRadius:"0 12px 12px 0",
                 boxShadow:`3px 3px 0 ${C.black}`,
@@ -3214,7 +3375,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
             </div>
 
             {/* Day columns */}
-            <div style={{
+            <div ref={colsRef} style={{
               display:"flex", gap:"14px", overflowX:"auto", overflowY:"visible",
               paddingBottom:"40px", paddingTop:"6px",
               paddingLeft:"8px", paddingRight:"24px",
@@ -3242,71 +3403,31 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                   : null;
 
                 return (
-                  <div key={dayObj.day}
-                    onDragOver={e=>{
-                      e.preventDefault();
-                      // If dragging a column, show drop indicator
-                      if(colDragIdx!==null && colDragIdx!==dayIdx) {
-                        e.currentTarget.style.outline=`3px dashed ${C.orange}`;
-                        e.currentTarget.style.outlineOffset="3px";
-                      }
-                    }}
-                    onDragLeave={e=>{
-                      e.currentTarget.style.outline="none";
-                    }}
-                    onDrop={e=>{
-                      e.currentTarget.style.outline="none";
-                      if(colDragIdx!==null) {
-                        handleColumnReorder(colDragIdx, dayIdx);
-                        setColDragIdx(null);
-                      } else {
-                        handleDrop(e,dayIdx);
-                      }
-                    }}
-                    onClick={()=>{ if(tapSelected) handleTapDrop(dayIdx); }}
+                  <div key={dayObj.day} data-day-col=""
+                    data-drop-bucket={dayIdx+1} data-drop-list="" data-drop-top=""
                     style={{
-                      background: tapSelected ? C.cyan+"22" : colDragIdx===dayIdx ? "#f9f9f9" : C.white,
-                      border: tapSelected ? `3px dashed ${C.orange}` : `3px solid ${C.black}`,
+                      background: C.white,
+                      border: `3px solid ${C.black}`,
                       borderRadius:"20px", padding:"14px",
                       minWidth:"340px", width:"340px", flexShrink:0,
                       boxShadow:`5px 5px 0 ${C.black}`,
                       display:"flex", flexDirection:"column",
-                      opacity: colDragIdx===dayIdx ? 0.5 : 1,
-                      transition:"opacity .15s, border .15s, background .15s",
-                      cursor: tapSelected ? "pointer" : "default",
+                      opacity: drag?.kind==="day" && drag.from===dayIdx ? 0.35 : 1,
+                      outline: drag?.kind==="day" && drag.to===dayIdx && drag.from!==dayIdx ? `3px dashed ${C.orange}` : "none",
+                      outlineOffset:"4px",
+                      transition:"opacity .15s, outline .1s",
                     }}>
-                    {/* Tap-to-place hint banner */}
-                    {tapSelected&&(
-                      <div style={{ background:C.orange,color:C.white,fontWeight:900,
-                        fontSize:"12px",textAlign:"center",padding:"6px 10px",
-                        borderRadius:"10px",marginBottom:"8px",
-                        fontFamily:"'Nunito',sans-serif",flexShrink:0 }}>
-                        Tap here to place ✓
-                      </div>
-                    )}
                     {/* Day header */}
                     <div style={{ marginBottom:"10px", flexShrink:0 }}>
-                      <div style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"4px" }}>
-                        {/* Column drag handle */}
-                        <div
-                          draggable
-                          onDragStart={e=>{
-                            e.stopPropagation();
-                            setColDragIdx(dayIdx);
-                            setDragInfo(null);
-                            e.dataTransfer.effectAllowed="move";
-                          }}
-                          onDragEnd={()=>setColDragIdx(null)}
-                          title="Drag to reorder day"
-                          style={{
-                            cursor:"grab", fontSize:"13px", color:"#ccc",
-                            padding:"2px 4px", borderRadius:"6px",
-                            userSelect:"none", flexShrink:0,
-                            lineHeight:1,
-                          }}
-                          onMouseEnter={e=>e.currentTarget.style.color="#999"}
-                          onMouseLeave={e=>e.currentTarget.style.color="#ccc"}
-                        >⠿</div>
+                      <div
+                        onMouseDown={e=>pressStart(e,{kind:"day", dayIdx})}
+                        onTouchStart={e=>pressStart(e,{kind:"day", dayIdx})}
+                        title={isMobileView ? "Hold to move this day" : "Drag to move this day"}
+                        style={{ display:"flex",alignItems:"center",gap:"8px",marginBottom:"4px",
+                          cursor:"grab", WebkitTouchCallout:"none", WebkitUserSelect:"none", userSelect:"none" }}>
+                        {/* Day drag handle (the whole header row works) */}
+                        <div style={{ fontSize:"13px", color:"#bbb", padding:"2px 4px",
+                            flexShrink:0, lineHeight:1 }}>⠿</div>
                         <span style={{ background:dc,border:`2px solid ${C.black}`,borderRadius:"8px",
                           padding:"2px 10px",fontSize:"12px",fontWeight:900,
                           boxShadow:`2px 2px 0 ${C.black}` }}>Day {dayObj.day}</span>
@@ -3368,35 +3489,27 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                       />
                     </div>
 
-                    {visiblePlaces.length===0&&(
+                    {visiblePlaces.length===0&&!(drag?.kind==="card"&&drag.target.bucket===dayIdx+1)&&(
                       <p style={{ color:"#ccc",fontSize:"12px",textAlign:"center",
                         padding:"20px 0",fontWeight:800,fontStyle:"italic",flexShrink:0 }}>
                         {noMatchForFilter ? "Nothing to see here 👀" : "Drop here ↓"}
                       </p>
                     )}
 
-                    {visiblePlaces.map((loc,locIdx)=>{
-                      const isTapSel = tapSelected?.dayIdx===dayIdx && tapSelected?.locIdx===locIdx;
-                      return (
-                      <div key={loc.id}
-                        onDragOver={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.style.borderTop=`3px solid ${C.orange}`;}}
-                        onDragLeave={e=>{e.currentTarget.style.borderTop="3px solid transparent";}}
-                        onDrop={e=>{e.currentTarget.style.borderTop="3px solid transparent";e.stopPropagation();handleDrop(e,dayIdx,locIdx);}}>
+                    <div data-card-list="" style={{ minHeight:"30px", paddingBottom:"6px" }}>
+                    {visiblePlaces.flatMap(loc=>[dropGap(dayIdx+1, loc.id), (
+                      <div key={loc.id} {...pressProps(loc, dayIdx+1)}>
                         <ItineraryCard loc={loc} currentMember={currentMember}
                           members={trip.members} onVote={handleToggleVote}
                           onEdit={setEditLoc}
                           onDelete={removeBoardCard}
                           onEditCard={openEditCard} onDuplicate={setDupCard}
                           {...insideProps(loc, !!(filterMember||searchQuery) && (loc.inside||[]).some(cardMatches))}
-                          onArchive={()=>handleArchiveCard(dayIdx,locIdx)}
-                          onMoveUp={locIdx>0?()=>handleMoveCard(dayIdx,locIdx,dayIdx,locIdx-1):null}
-                          onMoveDown={locIdx<visiblePlaces.length-1?()=>handleMoveCard(dayIdx,locIdx,dayIdx,locIdx+1):null}
-                          onDragStart={e=>handleDragStart(e,dayIdx,locIdx)}
-                          onTapMove={()=>handleTapSelect(dayIdx,locIdx)}
-                          isTapSelected={isTapSel}/>
+                          onArchive={()=>archiveById(loc.id)}/>
                       </div>
-                      );
-                    })}
+                    )])}
+                    {dropGap(dayIdx+1, null)}
+                    </div>
                   </div>
                 );
               })}
