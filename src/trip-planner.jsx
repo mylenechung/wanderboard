@@ -3,7 +3,7 @@ import {
   fetchAllTrips, fetchTrip, createTrip, updateTrip, deleteTrip,
   addMember, removeMember, saveMemberAvatar,
   addLocation, updateLocation, deleteLocation, toggleVote,
-  fetchItinerary, saveItinerary,
+  fetchItinerary, saveItineraryIfUnchanged, subscribeToTrip,
   fetchDocuments, uploadDocument, deleteDocument,
   fetchChecklist, addCheckItem, toggleCheckItem, deleteCheckItem,
   fetchTripInfo, saveTripInfo,
@@ -1755,40 +1755,128 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     localStorage.setItem(`wb_tab_${trip.id}`, tab);
   },[tab, trip.id]);
 
+  // ── Board syncing ─────────────────────────────────────────
+  // versionRef:  the board version this screen last loaded or saved (null = none saved yet)
+  // serverSnapRef: the board exactly as the database has it, so we only save real local changes
+  // latestRef:   this screen's current board, read when a queued save actually runs
+  // queueRef:    loads and saves run one at a time, in order
+  const versionRef    = useRef(null);
+  const serverSnapRef = useRef(null);
+  const latestRef     = useRef(null);
+  const queueRef      = useRef(Promise.resolve());
+  const tripRef       = useRef(trip);
+  tripRef.current = trip;
+  const [syncNotice,setSyncNotice] = useState(null);
+
+  function enqueue(job) {
+    queueRef.current = queueRef.current.then(job).catch(e=>console.error(e));
+    return queueRef.current;
+  }
+  const snapOf = b => JSON.stringify(b);
+
+  // Put a board from the database on screen (never saves by itself, except to
+  // return lost places to Unassigned, which is a real change worth saving).
+  function applyBoard(s, locs) {
+    let it, titles={}, notes={}, arch=[];
+    if(s && s.itinerary) {
+      it = s.itinerary;
+      if(!it[0] || it[0].day !== 0) it = [{day:0, places:[]}, ...it];
+      titles = s.dayTitles||{}; notes = s.dayNotes||{}; arch = s.archived||[];
+      versionRef.current = s.version ?? 0;
+      serverSnapRef.current = snapOf({itinerary:s.itinerary, dayTitles:titles, dayNotes:notes, archived:arch});
+    } else {
+      it = [{day:0, places:[]}];
+      for(let i=1;i<=tripDays(tripRef.current);i++) it.push({day:i,places:[]});
+      versionRef.current = null;
+      serverSnapRef.current = null;
+    }
+    // Any place that is on no day and not archived goes back to Unassigned
+    const known = new Set([...it.flatMap(d=>d.places.map(p=>p.id)), ...arch.map(p=>p.id)]);
+    const lost = (locs||[]).filter(l=>!known.has(l.id));
+    if(lost.length) it = [{...it[0], places:[...it[0].places, ...lost]}, ...it.slice(1)];
+
+    latestRef.current = {itinerary:it, dayTitles:titles, dayNotes:notes, archived:arch};
+    setItinerary(it); setDayTitles(titles); setDayNotes(notes); setArchived(arch);
+  }
+
+  // Fetch the latest places, members and board. Only replaces the board if this
+  // screen has no unsaved move (an unsaved move will hit the version check instead).
+  function reloadFromServer({force=false}={}) {
+    return enqueue(async ()=>{
+      const [full, s] = await Promise.all([fetchTrip(trip.id), fetchItinerary(trip.id)]);
+      onUpdateTrip(full);
+      const unsaved = latestRef.current && snapOf(latestRef.current)!==serverSnapRef.current;
+      const newer = (s?.version ?? null) !== versionRef.current;
+      if(force || (newer && !unsaved)) applyBoard(s, full.locations);
+    });
+  }
+
   // ── Load itinerary, docs, checklist on mount ─────────────
   useEffect(()=>{
     setItineraryLoaded(false);
-    fetchItinerary(trip.id).then(s=>{
-      if(s && s.itinerary) {
-        let it = s.itinerary;
-        if(!it[0] || it[0].day !== 0) {
-          const assignedIds = new Set(it.flatMap(d=>d.places.map(p=>p.id)));
-          const unassigned = (trip.locations||[]).filter(l=>!assignedIds.has(l.id));
-          it = [{day:0, places:unassigned}, ...it];
-        }
-        setItinerary(it);
-        setDayTitles(s.dayTitles||{});
-        setDayNotes(s.dayNotes||{});
-        setArchived(s.archived||[]);
-      } else {
-        const buckets = [{day:0, places:[...(trip.locations||[])]}];
-        for(let i=1;i<=days;i++) buckets.push({day:i,places:[]});
-        setItinerary(buckets);
-      }
+    versionRef.current = null; serverSnapRef.current = null; latestRef.current = null;
+    enqueue(async ()=>{
+      const [full, s] = await Promise.all([fetchTrip(trip.id), fetchItinerary(trip.id)]);
+      onUpdateTrip(full);
+      applyBoard(s, full.locations);
       setItineraryLoaded(true);
-    }).catch(console.error);
+    });
 
     fetchDocuments(trip.id).then(setDocs).catch(console.error);
     fetchChecklist(trip.id).then(setChecklist).catch(console.error);
     fetchTripInfo(trip.id).then(info=>setTripInfo(info||{})).catch(console.error);
   },[trip.id]);
 
-  // ── Persist itinerary whenever it changes ─────────────────
+  // ── Save the board when it changes on this screen ─────────
   useEffect(()=>{
-    if(itinerary!==null && itineraryLoaded) {
-      saveItinerary(trip.id, itinerary, dayTitles, dayNotes, archived).catch(console.error);
-    }
+    if(itinerary===null || !itineraryLoaded) return;
+    latestRef.current = {itinerary, dayTitles, dayNotes, archived};
+    if(snapOf(latestRef.current)===serverSnapRef.current) return; // nothing new to save
+    enqueue(async ()=>{
+      const cur = latestRef.current;               // newest board, even if more moves happened
+      const snap = snapOf(cur);
+      if(snap===serverSnapRef.current) return;
+      const res = await saveItineraryIfUnchanged(trip.id, cur, versionRef.current);
+      if(res.ok) {
+        versionRef.current = res.version;
+        serverSnapRef.current = snap;
+      } else {
+        setSyncNotice("Someone else just changed this trip, so your last move wasn't saved. The board has been refreshed. Please make that move again.");
+        const [full, s] = await Promise.all([fetchTrip(trip.id), fetchItinerary(trip.id)]);
+        onUpdateTrip(full);
+        applyBoard(s, full.locations);
+      }
+    });
   },[itinerary, dayTitles, dayNotes, archived, itineraryLoaded]);
+
+  // ── Live updates from other screens ───────────────────────
+  useEffect(()=>{
+    let timer = null;
+    // Several changes often arrive together; wait a moment and reload once
+    const soon = () => { clearTimeout(timer); timer = setTimeout(()=>reloadFromServer(), 300); };
+    const stop = subscribeToTrip(trip.id, {
+      onChange: soon,
+      onReconnect: soon,
+      isOurPlace:  id => (tripRef.current.locations||[]).some(l=>l.id===id),
+      isOurMember: id => (tripRef.current.members||[]).some(m=>m.id===id),
+    });
+    // Phones can miss updates while asleep: catch up when the app comes back
+    const onVisible = () => { if(document.visibilityState==="visible") soon(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      clearTimeout(timer); stop();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  },[trip.id]);
+
+  // Hide the "please redo" message after a while
+  useEffect(()=>{
+    if(!syncNotice) return;
+    const t = setTimeout(()=>setSyncNotice(null), 8000);
+    return ()=>clearTimeout(t);
+  },[syncNotice]);
 
   const days = tripDays(trip);
   const locations = trip.locations||[];
@@ -1934,7 +2022,14 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   }
   function handleDeleteArchived(archIdx) {
     if(!window.confirm("Permanently delete this archived place?")) return;
+    const card = archived[archIdx];
     setArchived(prev=>prev.filter((_,i)=>i!==archIdx));
+    // Also remove the place itself, or it would come back in Unassigned next time
+    if(card && !card._isTitleCard && locations.some(l=>l.id===card.id)) {
+      deleteLocation(card.id)
+        .then(()=>onUpdateTrip({...tripRef.current, locations:(tripRef.current.locations||[]).filter(l=>l.id!==card.id)}))
+        .catch(console.error);
+    }
   }
 
   function handleMoveCard(fromDay,fromIdx,toDay,toIdx) {
@@ -1991,6 +2086,15 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
 
   return (
     <div style={{ minHeight:"100vh",background:C.cream,fontFamily:"'Nunito',sans-serif" }}>
+      {syncNotice && (
+        <div role="status" onClick={()=>setSyncNotice(null)}
+          style={{ position:"fixed",top:12,left:"50%",transform:"translateX(-50%)",zIndex:10000,
+            maxWidth:"min(92vw,520px)",background:C.yellow,color:C.black,border:`3px solid ${C.black}`,
+            borderRadius:14,padding:"12px 16px",fontWeight:800,fontSize:14,lineHeight:1.35,
+            boxShadow:`4px 4px 0 ${C.black}`,cursor:"pointer" }}>
+          🔄 {syncNotice}
+        </div>
+      )}
       {/* Top bar */}
       <div style={{ background:C.black,padding:"12px 20px",display:"flex",
         alignItems:"center",gap:"12px",flexWrap:"wrap",

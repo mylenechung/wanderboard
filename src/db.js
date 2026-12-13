@@ -249,6 +249,10 @@ export async function deleteLocation(locationId) {
 
 /** Toggle a member's vote on a place. */
 export async function toggleVote(locationId, memberName, currentVotes) {
+  // Start from the latest votes in the database, so we don't erase someone else's vote
+  const { data: latest } = await supabase
+    .from("locations").select("votes").eq("id", locationId).maybeSingle();
+  if (latest) currentVotes = latest.votes || [];
   const has    = currentVotes.includes(memberName);
   const votes  = has
     ? currentVotes.filter((n) => n !== memberName)
@@ -275,7 +279,68 @@ export async function fetchItinerary(tripId) {
     .maybeSingle();
   if (error) throw error;
   if (!data)  return null;
-  return { itinerary: data.itinerary, dayTitles: data.day_titles, dayNotes: data.day_notes || {}, archived: data.archived || [] };
+  return { itinerary: data.itinerary, dayTitles: data.day_titles, dayNotes: data.day_notes || {},
+           archived: data.archived || [], version: data.version ?? 0 };
+}
+
+/**
+ * Save the board only if nobody changed it since we loaded version `expectedVersion`.
+ * expectedVersion === null means "no board saved yet for this trip".
+ * Returns { ok: true, version } on success, or { ok: false } if someone else saved first.
+ */
+export async function saveItineraryIfUnchanged(tripId, { itinerary, dayTitles, dayNotes, archived }, expectedVersion) {
+  const fields = { itinerary, day_titles: dayTitles || {}, day_notes: dayNotes || {}, archived: archived || [] };
+
+  if (expectedVersion === null) {
+    const { error } = await supabase
+      .from("itineraries")
+      .insert({ trip_id: tripId, ...fields, version: 1 });
+    if (error) {
+      if (error.code === "23505") return { ok: false }; // someone created it first
+      throw error;
+    }
+    return { ok: true, version: 1 };
+  }
+
+  const { data, error } = await supabase
+    .from("itineraries")
+    .update({ ...fields, version: expectedVersion + 1 })
+    .eq("trip_id", tripId)
+    .eq("version", expectedVersion)
+    .select("version");
+  if (error) throw error;
+  if (!data || data.length === 0) return { ok: false };
+  return { ok: true, version: data[0].version };
+}
+
+/**
+ * Listen for changes to a trip's places, members and board made on other screens.
+ * `onChange(kind)` is called with "places", "members" or "board".
+ * Returns a function that stops listening.
+ */
+export function subscribeToTrip(tripId, { onChange, isOurPlace, isOurMember, onReconnect }) {
+  const byTrip = `trip_id=eq.${tripId}`;
+  let firstConnect = true;
+  const channel = supabase
+    .channel(`trip-${tripId}-${uid()}`)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "locations",   filter: byTrip }, () => onChange("places"))
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "locations",   filter: byTrip }, () => onChange("places"))
+    // Deletes can't be filtered by trip, so check the id ourselves
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "locations" },
+        (p) => { if (isOurPlace(p.old?.id)) onChange("places"); })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "members",     filter: byTrip }, () => onChange("members"))
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "members",     filter: byTrip }, () => onChange("members"))
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "members" },
+        (p) => { if (isOurMember(p.old?.id)) onChange("members"); })
+    .on("postgres_changes", { event: "*",      schema: "public", table: "itineraries", filter: byTrip }, () => onChange("board"))
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        // After a dropped connection, catch up on anything we missed
+        if (!firstConnect && onReconnect) onReconnect();
+        firstConnect = false;
+      }
+    });
+  return () => { supabase.removeChannel(channel); };
 }
 
 /** Upsert (save or overwrite) the itinerary. */
