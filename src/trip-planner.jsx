@@ -1774,6 +1774,26 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   }
   const snapOf = b => JSON.stringify(b);
 
+  // If `cur` differs from the saved board `baseSnap` ONLY by places added at the end
+  // of Unassigned, return those places' ids; otherwise null.
+  function onlyAddedPlaces(baseSnap, cur) {
+    if(!baseSnap) return null;
+    const base = JSON.parse(baseSnap);
+    let baseIt = base.itinerary;
+    if(!baseIt[0] || baseIt[0].day !== 0) baseIt = [{day:0, places:[]}, ...baseIt];
+    const it = cur.itinerary;
+    if(it.length !== baseIt.length) return null;
+    if(snapOf(base.dayTitles)!==snapOf(cur.dayTitles) || snapOf(base.dayNotes)!==snapOf(cur.dayNotes)
+       || snapOf(base.archived)!==snapOf(cur.archived)) return null;
+    for(let i=1;i<it.length;i++) if(snapOf(it[i])!==snapOf(baseIt[i])) return null;
+    const before = baseIt[0].places, after = it[0].places;
+    if(after.length <= before.length) return null;
+    if(snapOf(after.slice(0, before.length)) !== snapOf(before)) return null;
+    const extra = after.slice(before.length);
+    if(extra.some(p=>p._isTitleCard)) return null;   // title cards have no saved copy
+    return extra.map(p=>p.id);
+  }
+
   // Put a board from the database on screen (never saves by itself, except to
   // return lost places to Unassigned, which is a real change worth saving).
   function applyBoard(s, locs) {
@@ -1841,10 +1861,20 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
         versionRef.current = res.version;
         serverSnapRef.current = snap;
       } else {
-        setSyncNotice("Someone else just changed this trip, so your last move wasn't saved. The board has been refreshed. Please make that move again.");
+        // Was the only change here "new places added to Unassigned"? Those places are
+        // already saved, and the reload puts them back, so there is nothing to redo.
+        const added = onlyAddedPlaces(serverSnapRef.current, cur);
         const [full, s] = await Promise.all([fetchTrip(trip.id), fetchItinerary(trip.id)]);
         onUpdateTrip(full);
         applyBoard(s, full.locations);
+        const onBoard = new Set([...latestRef.current.itinerary.flatMap(d=>d.places.map(p=>p.id)),
+                                 ...latestRef.current.archived.map(p=>p.id)]);
+        const stillThere = new Set(full.locations.map(l=>l.id));
+        const recovered = added && added.every(id=>onBoard.has(id) || !stillThere.has(id));
+        if(process.env.NODE_ENV==="development") console.info("[sync] save refused (newer board on server); only new places:", !!recovered);
+        if(!recovered) {
+          setSyncNotice("Someone else just changed this trip, so your last move wasn't saved. The board has been refreshed. Please make that move again.");
+        }
       }
     });
   },[itinerary, dayTitles, dayNotes, archived, itineraryLoaded]);
