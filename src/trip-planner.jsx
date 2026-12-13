@@ -604,9 +604,47 @@ function LocationCard({ loc, currentMember, onVote, onEdit, onDelete, members, d
 /* ══════════════════════════════════════════════════════════
    ITINERARY CARD — collapsed by default, expands on click
 ══════════════════════════════════════════════════════════ */
-function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onDragStart, onMoveUp, onMoveDown, onTapMove, isTapSelected }) {
+// Cards that live only on the board (no place row): title cards and notes
+const isBoardOnly = p => !!(p && (p._isTitleCard || p._isNote));
+const NOTE_EMOJIS = ["📝","🍜","☕","🛍️","🚌","🚆","🏨","⏰","💡","⚠️","💴","❤️"];
+const escHtml = t => String(t||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onDragStart, onMoveUp, onMoveDown, onTapMove, isTapSelected, onEditCard, onDuplicate }) {
   const [open, setOpen] = useState(false);
   const isMobile = useIsMobile();
+
+  // Small round buttons used on title cards and notes
+  const miniBtn = (label, title, onClick, light) => (
+    <button title={title} aria-label={title} onClick={e=>{e.stopPropagation();onClick();}}
+      style={{ background: light ? "rgba(255,255,255,.25)" : C.white,
+        border: light ? "1px solid rgba(255,255,255,.4)" : `2px solid ${C.black}`,
+        borderRadius:"6px", cursor:"pointer", padding:"2px 6px", fontSize:"12px", lineHeight:1.2 }}>{label}</button>
+  );
+
+  // ── Note card (free text, lives only on the board) ──
+  if(loc._isNote) {
+    return (
+      <div draggable onDragStart={onDragStart}
+        style={{ background:"#FFF6C2", border:`3px solid ${C.black}`, borderRadius:"12px",
+          boxShadow:`3px 3px 0 ${C.black}`, marginBottom:"8px", padding:"10px 12px 8px",
+          cursor:"grab", transition:"transform .1s" }}
+        onMouseEnter={e=>e.currentTarget.style.transform="translate(-1px,-1px)"}
+        onMouseLeave={e=>e.currentTarget.style.transform="none"}>
+        <div style={{ display:"flex", alignItems:"flex-start", gap:"8px" }}>
+          {loc._noteEmoji && <span style={{ fontSize:"20px", lineHeight:1.2 }}>{loc._noteEmoji}</span>}
+          <div style={{ flex:1, fontWeight:700, fontSize:"13px", color:C.black, lineHeight:1.45,
+            whiteSpace:"pre-wrap", wordBreak:"break-word", fontFamily:"'Nunito',sans-serif" }}>{loc.name}</div>
+        </div>
+        <div style={{ display:"flex", gap:"4px", justifyContent:"flex-end", marginTop:"6px", flexWrap:"wrap" }}>
+          {onMoveUp && miniBtn("▲","Move up",onMoveUp)}
+          {onMoveDown && miniBtn("▼","Move down",onMoveDown)}
+          {onEditCard && miniBtn("✏️","Edit note",()=>onEditCard(loc))}
+          {onDuplicate && miniBtn("⧉","Duplicate to days",()=>onDuplicate(loc))}
+          {miniBtn("✕","Delete note",()=>onDelete(loc.id))}
+        </div>
+      </div>
+    );
+  }
 
   // ── Title Card (label divider) ──
   if(loc._isTitleCard) {
@@ -630,6 +668,8 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
             style={{ background:"rgba(255,255,255,.25)", border:"none", borderRadius:"4px",
               cursor:"pointer", padding:"1px 5px", fontSize:"10px", lineHeight:1 }}>▼</button>}
         </div>
+        {onEditCard && miniBtn("✏️","Edit title card",()=>onEditCard(loc),true)}
+        {onDuplicate && miniBtn("⧉","Duplicate to days",()=>onDuplicate(loc),true)}
         <button onClick={e=>{e.stopPropagation();onDelete(loc.id);}}
           style={{ background:"rgba(255,255,255,.2)", border:`1px solid rgba(255,255,255,.4)`,
             borderRadius:"6px", cursor:"pointer", padding:"2px 7px", fontSize:"12px",
@@ -1743,7 +1783,9 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   const [showManageMembers,setShowManageMembers] = useState(false);
   const [saving,setSaving] = useState(false);
   const [showTitleCardModal,setShowTitleCardModal] = useState(false);
-  const [titleCardDraft,setTitleCardDraft] = useState({label:"",color:C.black});
+  const [titleCardDraft,setTitleCardDraft] = useState({kind:"title",label:"",color:C.black,emoji:"📝",editId:null});
+  const [dupCard,setDupCard] = useState(null);        // card being duplicated
+  const [dupDays,setDupDays] = useState([]);          // chosen day buckets (1 = Day 1)
   const [filterMember,setFilterMember] = useState(null);
   const [searchQuery,setSearchQuery] = useState("");
   const [showAddLink,setShowAddLink] = useState(false);
@@ -1790,7 +1832,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     if(after.length <= before.length) return null;
     if(snapOf(after.slice(0, before.length)) !== snapOf(before)) return null;
     const extra = after.slice(before.length);
-    if(extra.some(p=>p._isTitleCard)) return null;   // title cards have no saved copy
+    if(extra.some(isBoardOnly)) return null;   // title cards and notes have no saved copy
     return extra.map(p=>p.id);
   }
 
@@ -2038,6 +2080,48 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     const renumbered = newIt.map((d,i) => i===0 ? d : {...d, day:i});
     setItinerary(renumbered);
   }
+  // ── Title cards and notes ──────────────────────────────────
+  function openNewCard(kind) {
+    setTitleCardDraft({kind, label:"", color:C.black, emoji:"📝", editId:null});
+    setShowTitleCardModal(true);
+  }
+  function openEditCard(card) {
+    setTitleCardDraft({ kind: card._isNote ? "note" : "title", label: card.name||"",
+      color: card._titleColor||C.black, emoji: card._noteEmoji||"", editId: card.id });
+    setShowTitleCardModal(true);
+  }
+  function saveCardDraft() {
+    const d = titleCardDraft;
+    const text = d.kind==="note" ? d.label.replace(/\s+$/,"").replace(/^\s*\n/,"") : d.label.trim();
+    if(!text.trim()) return;
+    if(d.editId) {
+      setItinerary(prev=>prev.map(day=>({...day, places:day.places.map(p=>{
+        if(p.id!==d.editId) return p;
+        return d.kind==="note" ? {...p, name:text, _noteEmoji:d.emoji||""}
+                               : {...p, name:text, _titleColor:d.color};
+      })})));
+    } else {
+      const card = d.kind==="note"
+        ? {id:uid(), name:text, _isNote:true, _noteEmoji:d.emoji||"", votes:[], addedBy:currentMember.name}
+        : {id:uid(), name:text, _isTitleCard:true, _titleColor:d.color, votes:[], addedBy:currentMember.name};
+      setItinerary(prev=>[{...prev[0],places:[card,...(prev[0]?.places||[])]}, ...prev.slice(1)]);
+    }
+    setShowTitleCardModal(false);
+  }
+  function removeBoardCard(id) {
+    const card = (itinerary||[]).flatMap(d=>d.places).find(p=>p.id===id);
+    if(card?._isNote && !window.confirm("Delete this note?")) return;
+    setItinerary(prev=>prev.map(d=>({...d,places:d.places.filter(p=>p.id!==id)})));
+    if(!isBoardOnly(card)) deleteLocation(id);
+  }
+  function confirmDuplicate() {
+    if(!dupCard || !dupDays.length) return;
+    const {id, ...rest} = dupCard;
+    setItinerary(prev=>prev.map((d,i)=>dupDays.includes(i)
+      ? {...d, places:[{...rest, id:uid()}, ...d.places]} : d));
+    setDupCard(null); setDupDays([]);
+  }
+
   function handleArchiveCard(dayIdx, locIdx) {
     const bucket = bucketIdx(dayIdx);
     const newIt = itinerary.map(d=>({...d,places:[...d.places]}));
@@ -2055,7 +2139,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     const card = archived[archIdx];
     setArchived(prev=>prev.filter((_,i)=>i!==archIdx));
     // Also remove the place itself, or it would come back in Unassigned next time
-    if(card && !card._isTitleCard && locations.some(l=>l.id===card.id)) {
+    if(card && !isBoardOnly(card) && locations.some(l=>l.id===card.id)) {
       deleteLocation(card.id)
         .then(()=>onUpdateTrip({...tripRef.current, locations:(tripRef.current.locations||[]).filter(l=>l.id!==card.id)}))
         .catch(console.error);
@@ -2707,10 +2791,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                     <ItineraryCard loc={loc} currentMember={currentMember}
                       members={trip.members} onVote={handleToggleVote}
                       onEdit={setEditLoc}
-                      onDelete={id=>{
-                        setItinerary(prev=>prev.map(d=>({...d,places:d.places.filter(p=>p.id!==id)})));
-                        deleteLocation(id);
-                      }}
+                      onDelete={removeBoardCard}
+                      onEditCard={openEditCard} onDuplicate={setDupCard}
                       onArchive={()=>handleArchiveCard(-1,locIdx)}
                       onMoveUp={locIdx>0?()=>handleMoveCard(-1,locIdx,-1,locIdx-1):null}
                       onMoveDown={locIdx<(itinerary?itinerary[0]?.places?.length||0:0)-1?()=>handleMoveCard(-1,locIdx,-1,locIdx+1):null}
@@ -2855,11 +2937,16 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                 <img src={ASSETS.tab_itinerary} style={{width:22,height:22,objectFit:"contain",
                   verticalAlign:"middle",marginRight:"6px"}}/>Your {days}-Day Plan
               </h2>
-              <button onClick={()=>{ setTitleCardDraft({label:"",color:C.black}); setShowTitleCardModal(true); }} style={{
+              <button onClick={()=>openNewCard("title")} style={{
                 background:C.black, color:C.white, border:`2px solid ${C.black}`,
                 borderRadius:"999px", padding:"6px 16px", fontSize:"12px", fontWeight:900,
                 cursor:"pointer", boxShadow:`2px 2px 0 ${C.black}`,
                 fontFamily:"'Nunito',sans-serif" }}>＋ Title Card</button>
+              <button onClick={()=>openNewCard("note")} style={{
+                background:"#FFF6C2", color:C.black, border:`2px solid ${C.black}`,
+                borderRadius:"999px", padding:"6px 16px", fontSize:"12px", fontWeight:900,
+                cursor:"pointer", boxShadow:`2px 2px 0 ${C.black}`,
+                fontFamily:"'Nunito',sans-serif" }}>＋ Note</button>
                 <button onClick={()=>{
                     if(!itinerary) return;
                     const days = itinerary.slice(1);
@@ -2905,14 +2992,17 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                             ${title ? `<span class="day-title">${title}</span>` : ""}
                           </div>
                           <table><tbody>
-                          ${dayObj.places.filter(p=>!p._isTitleCard).map((p,pi)=>{
+                          ${(()=>{ let n=0; return dayObj.places.filter(p=>!p._isTitleCard).map(p=>{
+                            if(p._isNote) return `<tr><td class="num">${p._noteEmoji||"📝"}</td>
+                              <td colspan="2" class="notes" style="white-space:pre-wrap;font-style:italic">${escHtml(p.name)}</td></tr>`;
+                            n++; const pi=n-1;
                             const mapsUrl = mapsBase+encodeURIComponent((p.name||"")+(p.area?" "+p.area:""));
                             return `<tr>
                               <td class="num">${pi+1}.</td>
                               <td><div class="name"><a href="${mapsUrl}" target="_blank">${p.name||""}</a></div>${p.area?`<div class="area">📍 ${p.area}</div>`:""}</td>
                               <td class="notes">${p.notes||""}</td>
                             </tr>`;
-                          }).join("")}
+                          }).join(""); })()}
                           </tbody></table>
                         </div>`;
                       }).join("")}
@@ -2997,12 +3087,12 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
             }}>
               {(itinerary?itinerary.slice(1):Array.from({length:days},(_,i)=>({day:i+1,places:[]}))).map((dayObj,dayIdx)=>{
                 const visiblePlaces = dayObj.places.filter(p=>{
-                  if(p._isTitleCard) return true;
+                  if(isBoardOnly(p)) return true;
                   const matchesMember = !filterMember || (p.votes||[]).includes(filterMember.name);
                   const matchesSearch = !searchQuery || p.name.toLowerCase().includes(searchQuery.toLowerCase());
                   return matchesMember && matchesSearch;
                 });
-                const noMatchForFilter = (filterMember||searchQuery) && visiblePlaces.filter(p=>!p._isTitleCard).length===0;
+                const noMatchForFilter = (filterMember||searchQuery) && visiblePlaces.filter(p=>!isBoardOnly(p)).length===0;
 
                 const dayColors=["#FF6B35","#00C4CC","#FF69B4","#7ED321","#9B59B6","#F5C518","#E91E63","#3F51B5"];
                 const dc = dayColors[dayIdx%dayColors.length];
@@ -3086,9 +3176,9 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                           {dayObj.places.length} item{dayObj.places.length!==1?"s":""}
                         </span>
                         {/* Open in Maps button */}
-                        {dayObj.places.filter(p=>!p._isTitleCard).length>0&&(
+                        {dayObj.places.filter(p=>!isBoardOnly(p)).length>0&&(
                           <a
-                            href={`https://www.google.com/maps/dir/${dayObj.places.filter(p=>!p._isTitleCard).map(p=>encodeURIComponent((p.name||"")+(p.area?", "+p.area:""))).join("/")}`}
+                            href={`https://www.google.com/maps/dir/${dayObj.places.filter(p=>!isBoardOnly(p)).map(p=>encodeURIComponent((p.name||"")+(p.area?", "+p.area:""))).join("/")}`}
                             target="_blank" rel="noreferrer"
                             onClick={e=>e.stopPropagation()}
                             style={{ fontSize:"11px",fontWeight:900,color:C.black,
@@ -3156,10 +3246,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                         <ItineraryCard loc={loc} currentMember={currentMember}
                           members={trip.members} onVote={handleToggleVote}
                           onEdit={setEditLoc}
-                          onDelete={id=>{
-                            setItinerary(prev=>prev.map(d=>({...d,places:d.places.filter(p=>p.id!==id)})));
-                            deleteLocation(id);
-                          }}
+                          onDelete={removeBoardCard}
+                          onEditCard={openEditCard} onDuplicate={setDupCard}
                           onArchive={()=>handleArchiveCard(dayIdx,locIdx)}
                           onMoveUp={locIdx>0?()=>handleMoveCard(dayIdx,locIdx,dayIdx,locIdx-1):null}
                           onMoveDown={locIdx<visiblePlaces.length-1?()=>handleMoveCard(dayIdx,locIdx,dayIdx,locIdx+1):null}
@@ -3254,76 +3342,102 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
         </div>
       )}
 
-      {/* ── Title Card Modal ── */}
-      {showTitleCardModal&&(
+      {/* ── Title Card / Note Modal (create and edit) ── */}
+      {showTitleCardModal&&(()=>{
+        const d = titleCardDraft;
+        const isNote = d.kind==="note";
+        const canSave = !!d.label.trim();
+        const darkText = (d.color===C.yellow||d.color===C.lime||d.color===C.cyan);
+        const inputStyle = { width:"100%",background:C.cream,border:`3px solid ${C.black}`,
+          borderRadius:"12px",padding:"10px 14px",fontSize:"14px",fontWeight:700,
+          fontFamily:"'Nunito',sans-serif",outline:"none",
+          boxShadow:`3px 3px 0 ${C.black}`,boxSizing:"border-box",marginBottom:"20px" };
+        return (
         <div onClick={()=>setShowTitleCardModal(false)}
           style={{ position:"fixed",inset:0,background:"rgba(0,0,0,.6)",zIndex:1000,
             display:"flex",alignItems:"center",justifyContent:"center",padding:"20px" }}>
           <div onClick={e=>e.stopPropagation()}
             style={{ background:C.white,border:`4px solid ${C.black}`,borderRadius:"24px",
-              boxShadow:`8px 8px 0 ${C.black}`,width:"100%",maxWidth:"360px",padding:"28px 24px",
-              fontFamily:"'Nunito',sans-serif" }}>
+              boxShadow:`8px 8px 0 ${C.black}`,width:"100%",maxWidth:isNote?"420px":"360px",padding:"28px 24px",
+              fontFamily:"'Nunito',sans-serif",maxHeight:"90vh",overflowY:"auto" }}>
             <h3 style={{ fontWeight:900,fontSize:"20px",color:C.black,margin:"0 0 20px" }}>
-              🏷️ New Title Card
+              {isNote ? (d.editId?"📝 Edit Note":"📝 New Note") : (d.editId?"🏷️ Edit Title Card":"🏷️ New Title Card")}
             </h3>
-            {/* Label input */}
             <label style={{ fontWeight:900,fontSize:"13px",color:C.black,display:"block",marginBottom:"6px" }}>
-              Label
+              {isNote?"Note":"Label"}
             </label>
-            <input
-              autoFocus
-              value={titleCardDraft.label}
-              onChange={e=>setTitleCardDraft(d=>({...d,label:e.target.value}))}
-              onKeyDown={e=>{ if(e.key==="Enter"&&titleCardDraft.label.trim()) {
-                const tc={id:uid(),name:titleCardDraft.label.trim(),_isTitleCard:true,_titleColor:titleCardDraft.color,votes:[],addedBy:currentMember.name};
-                setItinerary(prev=>[{...prev[0],places:[tc,...(prev[0]?.places||[])]}, ...prev.slice(1)]);
-                setShowTitleCardModal(false);
-              }}}
-              placeholder="e.g. Food, Hotel, Shopping..."
-              style={{ width:"100%",background:C.cream,border:`3px solid ${C.black}`,
-                borderRadius:"12px",padding:"10px 14px",fontSize:"14px",fontWeight:700,
-                fontFamily:"'Nunito',sans-serif",outline:"none",
-                boxShadow:`3px 3px 0 ${C.black}`,boxSizing:"border-box",marginBottom:"20px" }}/>
-            {/* Color palette */}
-            <label style={{ fontWeight:900,fontSize:"13px",color:C.black,display:"block",marginBottom:"10px" }}>
-              Color
-            </label>
-            <div style={{ display:"flex",gap:"10px",flexWrap:"wrap",marginBottom:"24px" }}>
-              {[
-                {color:C.black,  label:"Black"},
-                {color:C.orange, label:"Orange"},
-                {color:C.yellow, label:"Yellow"},
-                {color:C.cyan,   label:"Cyan"},
-                {color:C.pink,   label:"Pink"},
-                {color:C.lime,   label:"Lime"},
-                {color:C.purple, label:"Purple"},
-              ].map(({color,label})=>(
-                <button key={color} onClick={()=>setTitleCardDraft(d=>({...d,color}))}
-                  title={label}
-                  style={{ width:40,height:40,borderRadius:"12px",
-                    background:color,cursor:"pointer",
-                    border: titleCardDraft.color===color
-                      ? `4px solid ${C.black}`
-                      : `3px solid rgba(0,0,0,.2)`,
-                    boxShadow: titleCardDraft.color===color
-                      ? `3px 3px 0 ${C.black}`
-                      : "none",
-                    transform: titleCardDraft.color===color ? "scale(1.15)" : "scale(1)",
-                    transition:"all .12s",
-                  }}/>
-              ))}
-            </div>
+            {isNote ? (
+              <textarea autoFocus rows={5} value={d.label}
+                onChange={e=>setTitleCardDraft(x=>({...x,label:e.target.value}))}
+                placeholder="e.g. Ask Mye for food options near where we are."
+                style={{...inputStyle, resize:"vertical", lineHeight:1.45}}/>
+            ) : (
+              <input autoFocus value={d.label}
+                onChange={e=>setTitleCardDraft(x=>({...x,label:e.target.value}))}
+                onKeyDown={e=>{ if(e.key==="Enter") saveCardDraft(); }}
+                placeholder="e.g. Food, Hotel, Shopping..."
+                style={inputStyle}/>
+            )}
+            {isNote ? (<>
+              <label style={{ fontWeight:900,fontSize:"13px",color:C.black,display:"block",marginBottom:"10px" }}>
+                Icon
+              </label>
+              <div style={{ display:"flex",gap:"8px",flexWrap:"wrap",marginBottom:"20px" }}>
+                {["",...NOTE_EMOJIS].map(em=>(
+                  <button key={em||"none"} onClick={()=>setTitleCardDraft(x=>({...x,emoji:em}))}
+                    title={em||"No icon"}
+                    style={{ width:38,height:38,borderRadius:"10px",background:C.cream,cursor:"pointer",
+                      fontSize: em?"18px":"11px", fontWeight:900,
+                      border: d.emoji===em ? `3px solid ${C.black}` : `2px solid rgba(0,0,0,.2)`,
+                      boxShadow: d.emoji===em ? `2px 2px 0 ${C.black}` : "none" }}>{em||"none"}</button>
+                ))}
+              </div>
+            </>) : (<>
+              <label style={{ fontWeight:900,fontSize:"13px",color:C.black,display:"block",marginBottom:"10px" }}>
+                Color
+              </label>
+              <div style={{ display:"flex",gap:"10px",flexWrap:"wrap",marginBottom:"24px" }}>
+                {[
+                  {color:C.black,  label:"Black"},
+                  {color:C.orange, label:"Orange"},
+                  {color:C.yellow, label:"Yellow"},
+                  {color:C.cyan,   label:"Cyan"},
+                  {color:C.pink,   label:"Pink"},
+                  {color:C.lime,   label:"Lime"},
+                  {color:C.purple, label:"Purple"},
+                ].map(({color,label})=>(
+                  <button key={color} onClick={()=>setTitleCardDraft(x=>({...x,color}))}
+                    title={label}
+                    style={{ width:40,height:40,borderRadius:"12px",
+                      background:color,cursor:"pointer",
+                      border: d.color===color ? `4px solid ${C.black}` : `3px solid rgba(0,0,0,.2)`,
+                      boxShadow: d.color===color ? `3px 3px 0 ${C.black}` : "none",
+                      transform: d.color===color ? "scale(1.15)" : "scale(1)",
+                      transition:"all .12s",
+                    }}/>
+                ))}
+              </div>
+            </>)}
             {/* Preview */}
             <div style={{ marginBottom:"20px" }}>
               <div style={{ fontSize:"11px",fontWeight:900,color:"#999",marginBottom:"6px" }}>PREVIEW</div>
-              <div style={{ background:titleCardDraft.color,border:`3px solid ${C.black}`,
-                borderRadius:"12px",padding:"10px 14px",boxShadow:`3px 3px 0 ${C.black}` }}>
-                <span style={{ fontWeight:900,fontSize:"13px",
-                  color:(titleCardDraft.color===C.yellow||titleCardDraft.color===C.lime||titleCardDraft.color===C.cyan)?C.black:C.white,
-                  fontFamily:"'Nunito',sans-serif" }}>
-                  🏷️ {titleCardDraft.label||"Your label here"}
-                </span>
-              </div>
+              {isNote ? (
+                <div style={{ background:"#FFF6C2",border:`3px solid ${C.black}`,borderRadius:"12px",
+                  padding:"10px 12px",boxShadow:`3px 3px 0 ${C.black}`,display:"flex",gap:"10px",alignItems:"flex-start" }}>
+                  {d.emoji && <span style={{ fontSize:"20px",lineHeight:1.2 }}>{d.emoji}</span>}
+                  <span style={{ fontWeight:700,fontSize:"13px",whiteSpace:"pre-wrap",wordBreak:"break-word",lineHeight:1.45 }}>
+                    {d.label||"Your note here"}
+                  </span>
+                </div>
+              ) : (
+                <div style={{ background:d.color,border:`3px solid ${C.black}`,
+                  borderRadius:"12px",padding:"10px 14px",boxShadow:`3px 3px 0 ${C.black}` }}>
+                  <span style={{ fontWeight:900,fontSize:"13px",color:darkText?C.black:C.white,
+                    fontFamily:"'Nunito',sans-serif" }}>
+                    🏷️ {d.label||"Your label here"}
+                  </span>
+                </div>
+              )}
             </div>
             {/* Buttons */}
             <div style={{ display:"flex",gap:"10px" }}>
@@ -3333,25 +3447,86 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                   boxShadow:`3px 3px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif" }}>
                 Cancel
               </button>
-              <button
-                disabled={!titleCardDraft.label.trim()}
-                onClick={()=>{
-                  const tc={id:uid(),name:titleCardDraft.label.trim(),_isTitleCard:true,_titleColor:titleCardDraft.color,votes:[],addedBy:currentMember.name};
-                  setItinerary(prev=>[{...prev[0],places:[tc,...(prev[0]?.places||[])]}, ...prev.slice(1)]);
-                  setShowTitleCardModal(false);
-                }}
-                style={{ flex:2,background:titleCardDraft.label.trim()?C.black:"#ccc",
-                  border:`3px solid ${titleCardDraft.label.trim()?C.black:"#ccc"}`,
+              <button disabled={!canSave} onClick={saveCardDraft}
+                style={{ flex:2,background:canSave?C.black:"#ccc",
+                  border:`3px solid ${canSave?C.black:"#ccc"}`,
                   borderRadius:"12px",padding:"10px",fontSize:"14px",fontWeight:900,
-                  cursor:titleCardDraft.label.trim()?"pointer":"not-allowed",color:C.white,
-                  boxShadow:titleCardDraft.label.trim()?`3px 3px 0 ${C.black}`:"none",
+                  cursor:canSave?"pointer":"not-allowed",color:C.white,
+                  boxShadow:canSave?`3px 3px 0 ${C.black}`:"none",
                   fontFamily:"'Nunito',sans-serif",transition:"all .15s" }}>
-                ＋ Add Card
+                {d.editId ? "Save" : (isNote ? "＋ Add Note" : "＋ Add Card")}
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
+
+      {/* ── Duplicate to days ── */}
+      {dupCard&&(()=>{
+        const dayBuckets = (itinerary||[]).slice(1).map((d,i)=>({bucket:i+1, day:d.day, title:dayTitles[i]}));
+        const allIds = dayBuckets.map(b=>b.bucket);
+        const allOn = allIds.length>0 && allIds.every(b=>dupDays.includes(b));
+        const toggle = b => setDupDays(prev=>prev.includes(b)?prev.filter(x=>x!==b):[...prev,b]);
+        const startDateObj = trip.startDate?new Date(trip.startDate):null;
+        const close = ()=>{ setDupCard(null); setDupDays([]); };
+        const rowStyle = on => ({ display:"flex",alignItems:"center",gap:"10px",width:"100%",textAlign:"left",
+          background:on?C.lime:C.cream,border:`2px solid ${C.black}`,borderRadius:"10px",
+          padding:"8px 12px",marginBottom:"6px",cursor:"pointer",fontWeight:800,fontSize:"13px",
+          fontFamily:"'Nunito',sans-serif",boxShadow:on?`2px 2px 0 ${C.black}`:"none" });
+        return (
+        <div onClick={close}
+          style={{ position:"fixed",inset:0,background:"rgba(0,0,0,.6)",zIndex:1000,
+            display:"flex",alignItems:"center",justifyContent:"center",padding:"20px" }}>
+          <div onClick={e=>e.stopPropagation()}
+            style={{ background:C.white,border:`4px solid ${C.black}`,borderRadius:"24px",
+              boxShadow:`8px 8px 0 ${C.black}`,width:"100%",maxWidth:"360px",padding:"24px",
+              fontFamily:"'Nunito',sans-serif",maxHeight:"90vh",overflowY:"auto" }}>
+            <h3 style={{ fontWeight:900,fontSize:"20px",color:C.black,margin:"0 0 6px" }}>⧉ Duplicate to…</h3>
+            <p style={{ fontSize:"13px",color:"#666",fontWeight:700,margin:"0 0 14px",
+              whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis" }}>
+              {dupCard._isNote ? "📝 " : "🏷️ "}{dupCard.name}
+            </p>
+            <button onClick={()=>setDupDays(allOn?[]:allIds)} style={rowStyle(allOn)}>
+              <span>{allOn?"☑":"☐"}</span><span>All days</span>
+            </button>
+            <div style={{ borderTop:"2px dashed #ddd",margin:"8px 0 10px" }}/>
+            {dayBuckets.map(b=>{
+              const on = dupDays.includes(b.bucket);
+              const date = startDateObj ? new Date(startDateObj.getTime()+((b.bucket-1)*86400000))
+                .toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}) : "";
+              return (
+                <button key={b.bucket} onClick={()=>toggle(b.bucket)} style={rowStyle(on)}>
+                  <span>{on?"☑":"☐"}</span>
+                  <span>Day {b.day}</span>
+                  {date && <span style={{ color:"#666",fontWeight:700 }}>{date}</span>}
+                  {b.title && <span style={{ color:"#888",fontWeight:700,fontStyle:"italic",
+                    overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{b.title}</span>}
+                </button>
+              );
+            })}
+            <p style={{ fontSize:"11px",color:"#999",fontWeight:700,margin:"8px 0 14px" }}>
+              A copy goes to the top of each day you pick.
+            </p>
+            <div style={{ display:"flex",gap:"10px" }}>
+              <button onClick={close}
+                style={{ flex:1,background:C.cream,border:`3px solid ${C.black}`,borderRadius:"12px",
+                  padding:"10px",fontSize:"14px",fontWeight:900,cursor:"pointer",
+                  boxShadow:`3px 3px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif" }}>Cancel</button>
+              <button disabled={!dupDays.length} onClick={confirmDuplicate}
+                style={{ flex:2,background:dupDays.length?C.black:"#ccc",
+                  border:`3px solid ${dupDays.length?C.black:"#ccc"}`,borderRadius:"12px",
+                  padding:"10px",fontSize:"14px",fontWeight:900,color:C.white,
+                  cursor:dupDays.length?"pointer":"not-allowed",
+                  boxShadow:dupDays.length?`3px 3px 0 ${C.black}`:"none",
+                  fontFamily:"'Nunito',sans-serif" }}>
+                {dupDays.length ? `Add ${dupDays.length} cop${dupDays.length===1?"y":"ies"}` : "Pick days"}
+              </button>
+            </div>
+          </div>
+        </div>
+        );
+      })()}
 
       {/* ── Doc Preview Modal ── */}
       {previewDoc&&(
@@ -3474,6 +3649,13 @@ function PrintItinerary({ trip, itinerary, dayTitles }) {
             <table style={{ width:"100%", borderCollapse:"collapse" }}>
               <tbody>
                 {dayObj.places.map((place, pi) => {
+                  if(place._isNote) return (
+                    <tr key={pi} style={{ borderBottom:"1px solid #f0f0f0" }}>
+                      <td style={{ padding:"8px 10px 8px 0", verticalAlign:"top", width:"24px" }}>{place._noteEmoji||"📝"}</td>
+                      <td colSpan={3} style={{ padding:"8px 0", fontSize:"12px", color:"#555", fontStyle:"italic",
+                        whiteSpace:"pre-wrap", lineHeight:1.5 }}>{place.name}</td>
+                    </tr>
+                  );
                   const mapsUrl = mapsBase + encodeURIComponent((place.name||"") + (place.area ? " "+place.area : ""));
                   return (
                     <tr key={pi} style={{ borderBottom:"1px solid #f0f0f0" }}>
