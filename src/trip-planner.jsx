@@ -65,7 +65,17 @@ const AVATAR_IMG = {
   rosy:"avatar_rosy", leafy:"avatar_leafy", grape:"avatar_grape",
   minty:"avatar_minty", peachy:"avatar_peachy", stormy:"avatar_stormy",
   cloudy:"avatar_cloudy",
+  tangy:"avatar_tangy", splashy:"avatar_splashy", cookie:"avatar_cookie",
+  mochi:"avatar_mochi", nova:"avatar_nova",
 };
+// Five more avatars (drawn as SVG) so a trip can have 15 members
+Object.assign(ASSETS, {
+  avatar_tangy: "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Ccircle%20cx%3D%22100%22%20cy%3D%22110%22%20r%3D%2280%22%20fill%3D%22%23FF9F1C%22%2F%3E%20%3Cpath%20d%3D%22M98%2034%20C%2096%2022%2C%20102%2014%2C%20110%2010%22%20stroke%3D%22%235B3A1E%22%20stroke-width%3D%227%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M104%2026%20C%20120%206%2C%20146%208%2C%20156%2018%20C%20140%2030%2C%20120%2034%2C%20104%2026%20Z%22%20fill%3D%22%233DBA5E%22%2F%3E%20%3Cpath%20d%3D%22M56%20104%20q%2018%20-22%2036%200%22%20stroke%3D%22%23111%22%20stroke-width%3D%229%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M108%20104%20q%2018%20-22%2036%200%22%20stroke%3D%22%23111%22%20stroke-width%3D%229%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%20%3Cellipse%20cx%3D%2250%22%20cy%3D%22130%22%20rx%3D%2214%22%20ry%3D%228%22%20fill%3D%22%23FF5E7E%22%20opacity%3D%22.55%22%2F%3E%3Cellipse%20cx%3D%22150%22%20cy%3D%22130%22%20rx%3D%2214%22%20ry%3D%228%22%20fill%3D%22%23FF5E7E%22%20opacity%3D%22.55%22%2F%3E%20%3Cpath%20d%3D%22M72%20128%20q%2028%2036.4%2056%200%20Z%22%20fill%3D%22%23111%22%2F%3E%3Cpath%20d%3D%22M86%20142%20q%2014%20-11.200000000000001%2028%200%20q%20-14%2012.6%20-28%200%20Z%22%20fill%3D%22%23FF6B6B%22%2F%3E%3C%2Fsvg%3E",
+  avatar_splashy: "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cpath%20d%3D%22M100%208%20C%20122%2048%2C%20176%2090%2C%20176%20130%20C%20176%20170%2C%20142%20194%2C%20100%20194%20C%2058%20194%2C%2024%20170%2C%2024%20130%20C%2024%2090%2C%2078%2048%2C%20100%208%20Z%22%20fill%3D%22%2312B5A5%22%2F%3E%20%3Cellipse%20cx%3D%2274%22%20cy%3D%22112%22%20rx%3D%2220%22%20ry%3D%2222%22%20fill%3D%22%23fff%22%2F%3E%3Ccircle%20cx%3D%2277%22%20cy%3D%22115%22%20r%3D%2211%22%20fill%3D%22%23111%22%2F%3E%3Ccircle%20cx%3D%2281%22%20cy%3D%22110%22%20r%3D%224%22%20fill%3D%22%23fff%22%2F%3E%3Cellipse%20cx%3D%22124%22%20cy%3D%22112%22%20rx%3D%2220%22%20ry%3D%2222%22%20fill%3D%22%23fff%22%2F%3E%3Ccircle%20cx%3D%22127%22%20cy%3D%22115%22%20r%3D%2211%22%20fill%3D%22%23111%22%2F%3E%3Ccircle%20cx%3D%22131%22%20cy%3D%22110%22%20r%3D%224%22%20fill%3D%22%23fff%22%2F%3E%20%3Cpath%20d%3D%22M76%20144%20q%2024%2031.200000000000003%2048%200%20Z%22%20fill%3D%22%23111%22%2F%3E%3Cpath%20d%3D%22M88%20156%20q%2012%20-9.600000000000001%2024%200%20q%20-12%2010.8%20-24%200%20Z%22%20fill%3D%22%23FF6B6B%22%2F%3E%3C%2Fsvg%3E",
+  avatar_cookie: "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cpath%20d%3D%22M100%2012%20C%20130%2010%2C%20154%2022%2C%20170%2042%20C%20192%2070%2C%20194%20106%2C%20184%20136%20C%20170%20172%2C%20138%20192%2C%20100%20190%20C%2062%20192%2C%2028%20172%2C%2016%20136%20C%206%20104%2C%2012%2066%2C%2034%2040%20C%2050%2022%2C%2072%2012%2C%20100%2012%20Z%22%20fill%3D%22%23C98B5B%22%2F%3E%20%3Ccircle%20cx%3D%2244%22%20cy%3D%2270%22%20r%3D%229%22%20fill%3D%22%236B3F22%22%2F%3E%3Ccircle%20cx%3D%22156%22%20cy%3D%2258%22%20r%3D%228%22%20fill%3D%22%236B3F22%22%2F%3E%3Ccircle%20cx%3D%22166%22%20cy%3D%22146%22%20r%3D%229%22%20fill%3D%22%236B3F22%22%2F%3E%3Ccircle%20cx%3D%2238%22%20cy%3D%22150%22%20r%3D%228%22%20fill%3D%22%236B3F22%22%2F%3E%3Ccircle%20cx%3D%22104%22%20cy%3D%2234%22%20r%3D%227%22%20fill%3D%22%236B3F22%22%2F%3E%20%3Cellipse%20cx%3D%2274%22%20cy%3D%2296%22%20rx%3D%2220%22%20ry%3D%2222%22%20fill%3D%22%23fff%22%2F%3E%3Ccircle%20cx%3D%2277%22%20cy%3D%2299%22%20r%3D%2211%22%20fill%3D%22%23111%22%2F%3E%3Ccircle%20cx%3D%2281%22%20cy%3D%2294%22%20r%3D%224%22%20fill%3D%22%23fff%22%2F%3E%20%3Cpath%20d%3D%22M110%2098%20q%2018%20-16%2036%200%22%20stroke%3D%22%23111%22%20stroke-width%3D%229%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M72%20130%20q%2028%2036.4%2056%200%20Z%22%20fill%3D%22%23111%22%2F%3E%3Cpath%20d%3D%22M86%20144%20q%2014%20-11.200000000000001%2028%200%20q%20-14%2012.6%20-28%200%20Z%22%20fill%3D%22%23FF6B6B%22%2F%3E%3C%2Fsvg%3E",
+  avatar_mochi: "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cpath%20d%3D%22M14%20146%20C%2014%2082%2C%2052%2038%2C%20100%2038%20C%20148%2038%2C%20186%2082%2C%20186%20146%20C%20186%20176%2C%20156%20186%2C%20100%20186%20C%2044%20186%2C%2014%20176%2C%2014%20146%20Z%22%20fill%3D%22%23F3EEE4%22%20stroke%3D%22%23D9D0C2%22%20stroke-width%3D%224%22%2F%3E%20%3Cellipse%20cx%3D%2272%22%20cy%3D%22112%22%20rx%3D%2218%22%20ry%3D%2220%22%20fill%3D%22%23fff%22%2F%3E%3Ccircle%20cx%3D%2275%22%20cy%3D%22115%22%20r%3D%2210%22%20fill%3D%22%23111%22%2F%3E%3Ccircle%20cx%3D%2279%22%20cy%3D%22110%22%20r%3D%224%22%20fill%3D%22%23fff%22%2F%3E%3Cellipse%20cx%3D%22126%22%20cy%3D%22112%22%20rx%3D%2218%22%20ry%3D%2220%22%20fill%3D%22%23fff%22%2F%3E%3Ccircle%20cx%3D%22129%22%20cy%3D%22115%22%20r%3D%2210%22%20fill%3D%22%23111%22%2F%3E%3Ccircle%20cx%3D%22133%22%20cy%3D%22110%22%20r%3D%224%22%20fill%3D%22%23fff%22%2F%3E%20%3Cellipse%20cx%3D%2246%22%20cy%3D%22142%22%20rx%3D%2216%22%20ry%3D%229%22%20fill%3D%22%23FF8FB1%22%20opacity%3D%22.7%22%2F%3E%3Cellipse%20cx%3D%22154%22%20cy%3D%22142%22%20rx%3D%2216%22%20ry%3D%229%22%20fill%3D%22%23FF8FB1%22%20opacity%3D%22.7%22%2F%3E%20%3Cpath%20d%3D%22M86%20146%20q%207%209%2014%200%20q%207%209%2014%200%22%20stroke%3D%22%23111%22%20stroke-width%3D%227%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E",
+  avatar_nova: "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cpath%20d%3D%22M100%208%20L%20128%2068%20L%20192%2072%20L%20142%20116%20L%20160%20184%20L%20100%20146%20L%2040%20184%20L%2058%20116%20L%208%2072%20L%2072%2068%20Z%22%20fill%3D%22%232F3A8F%22%20stroke%3D%22%232F3A8F%22%20stroke-width%3D%2218%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cellipse%20cx%3D%2278%22%20cy%3D%22100%22%20rx%3D%2217%22%20ry%3D%2219%22%20fill%3D%22%23fff%22%2F%3E%3Ccircle%20cx%3D%2281%22%20cy%3D%22103%22%20r%3D%229%22%20fill%3D%22%23111%22%2F%3E%3Ccircle%20cx%3D%2285%22%20cy%3D%2298%22%20r%3D%224%22%20fill%3D%22%23fff%22%2F%3E%3Cellipse%20cx%3D%22122%22%20cy%3D%22100%22%20rx%3D%2217%22%20ry%3D%2219%22%20fill%3D%22%23fff%22%2F%3E%3Ccircle%20cx%3D%22125%22%20cy%3D%22103%22%20r%3D%229%22%20fill%3D%22%23111%22%2F%3E%3Ccircle%20cx%3D%22129%22%20cy%3D%2298%22%20r%3D%224%22%20fill%3D%22%23fff%22%2F%3E%20%3Cpath%20d%3D%22M80%20128%20q%2020%2026%2040%200%20Z%22%20fill%3D%22%23111%22%2F%3E%3Cpath%20d%3D%22M90%20138%20q%2010%20-8%2020%200%20q%20-10%209%20-20%200%20Z%22%20fill%3D%22%23FF6B6B%22%2F%3E%3C%2Fsvg%3E",
+});
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(()=>window.innerWidth<=768);
   useEffect(()=>{
@@ -297,6 +307,11 @@ const AVATAR_OPTIONS = [
   { id:"peachy", color:"#FFAA80", mood:"excited", label:"Peachy" },
   { id:"stormy", color:C.black,   mood:"cool",    label:"Stormy" },
   { id:"cloudy", color:C.cream,   mood:"happy",   label:"Cloudy" },
+  { id:"tangy",  color:"#FF9F1C", mood:"happy",   label:"Tangy"  },
+  { id:"splashy",color:"#12B5A5", mood:"excited", label:"Splashy"},
+  { id:"cookie", color:"#C98B5B", mood:"wink",    label:"Cookie" },
+  { id:"mochi",  color:"#F3EEE4", mood:"happy",   label:"Mochi"  },
+  { id:"nova",   color:"#2F3A8F", mood:"cool",    label:"Nova"   },
 ];
 
 // ─── Place category icons ─────────────────────────────────────────────────────
@@ -609,8 +624,12 @@ const isBoardOnly = p => !!(p && (p._isTitleCard || p._isNote));
 const NOTE_EMOJIS = ["📝","🍜","☕","🛍️","🚌","🚆","🏨","⏰","💡","⚠️","💴","❤️"];
 const escHtml = t => String(t||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 
-function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onDragStart, onMoveUp, onMoveDown, onTapMove, isTapSelected, onEditCard, onDuplicate }) {
+function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onDragStart, onMoveUp, onMoveDown, onTapMove, isTapSelected, onEditCard, onDuplicate,
+                         onPutInside, onTakeOut, renderInside, forceOpenInside, isInside }) {
   const [open, setOpen] = useState(false);
+  const [insideOpen, setInsideOpen] = useState(false);
+  const insideCount = (loc.inside||[]).length;
+  const showInside = insideCount>0 && (insideOpen || forceOpenInside);
   const isMobile = useIsMobile();
 
   // Small round buttons used on title cards and notes
@@ -685,14 +704,14 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
 
   return (
     <div
-      draggable
+      draggable={!!onDragStart}
       onDragStart={onDragStart}
       style={{
         background:   isTapSelected ? C.orange+"22" : C.white,
         border:       isTapSelected ? `3px solid ${C.orange}` : `3px solid ${C.black}`,
         borderRadius: "14px",
-        boxShadow:    `4px 4px 0 ${C.black}`,
-        marginBottom: "10px",
+        boxShadow:    isInside ? `2px 2px 0 ${C.black}` : `4px 4px 0 ${C.black}`,
+        marginBottom: isInside ? "6px" : "10px",
         overflow:     "hidden",
         transition:   "box-shadow .1s,transform .1s,border .1s,background .1s",
         cursor:       "grab",
@@ -737,6 +756,17 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
                 background:C.orange,border:`2px solid ${C.black}`,borderRadius:"999px",
                 padding:"0px 6px",fontSize:"10px",fontWeight:900,color:C.white,
                 boxShadow:`1px 1px 0 ${C.black}` }}>✓{voteCount}</span>
+            )}
+            {insideCount > 0 && (
+              <button onClick={e=>{e.stopPropagation();setInsideOpen(o=>!o);}}
+                title={showInside?"Hide the places inside":"Show the places inside"}
+                style={{ display:"inline-flex",alignItems:"center",gap:"3px",cursor:"pointer",
+                  background:showInside?C.black:C.white,color:showInside?C.white:C.black,
+                  border:`2px solid ${C.black}`,borderRadius:"999px",padding:"0px 8px",
+                  fontSize:"10px",fontWeight:900,boxShadow:`1px 1px 0 ${C.black}`,
+                  fontFamily:"'Nunito',sans-serif" }}>
+                📂 {insideCount} inside {showInside?"▾":"▸"}
+              </button>
             )}
           </div>
         </div>
@@ -790,6 +820,22 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
                 boxShadow:`2px 2px 0 ${C.black}`,fontWeight:900 }}>🗂️ Archive</button>
             )}
           </div>
+          {(onPutInside && insideCount===0) || onTakeOut ? (
+            <div style={{ display:"flex",gap:"6px",marginBottom:"8px",flexWrap:"wrap" }}>
+              {onPutInside && insideCount===0 && (
+                <button onClick={e=>{e.stopPropagation();onPutInside();}} style={{
+                  background:C.white,border:`2px solid ${C.black}`,borderRadius:"8px",
+                  cursor:"pointer",padding:"4px 10px",fontSize:"13px",
+                  boxShadow:`2px 2px 0 ${C.black}`,fontWeight:900 }}>📥 Put inside…</button>
+              )}
+              {onTakeOut && (
+                <button onClick={e=>{e.stopPropagation();onTakeOut();}} style={{
+                  background:C.white,border:`2px solid ${C.black}`,borderRadius:"8px",
+                  cursor:"pointer",padding:"4px 10px",fontSize:"13px",
+                  boxShadow:`2px 2px 0 ${C.black}`,fontWeight:900 }}>📤 Take out</button>
+              )}
+            </div>
+          ) : null}
 
           {/* Notes */}
           {loc.notes && (
@@ -842,6 +888,15 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
             <span style={{ marginLeft:"auto",fontSize:"11px",color:"#999",
               fontFamily:"'Nunito',sans-serif",fontWeight:700 }}>by {loc.addedBy}</span>
           </div>
+        </div>
+      )}
+
+      {/* ── Places inside this one (folded by default) ── */}
+      {showInside && renderInside && (
+        <div onClick={e=>e.stopPropagation()}
+          style={{ margin:"0 10px 10px 18px", paddingLeft:"10px",
+            borderLeft:`3px dashed ${C.black}`, cursor:"default" }}>
+          {renderInside()}
         </div>
       )}
     </div>
@@ -1853,7 +1908,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
       serverSnapRef.current = null;
     }
     // Any place that is on no day and not archived goes back to Unassigned
-    const known = new Set([...it.flatMap(d=>d.places.map(p=>p.id)), ...arch.map(p=>p.id)]);
+    const known = new Set([...it.flatMap(d=>d.places.flatMap(p=>[p.id, ...(p.inside||[]).map(c=>c.id)])),
+                           ...arch.flatMap(p=>[p.id, ...(p.inside||[]).map(c=>c.id)])]);
     const lost = (locs||[]).filter(l=>!known.has(l.id));
     if(lost.length) it = [{...it[0], places:[...it[0].places, ...lost]}, ...it.slice(1)];
 
@@ -1909,8 +1965,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
         const [full, s] = await Promise.all([fetchTrip(trip.id), fetchItinerary(trip.id)]);
         onUpdateTrip(full);
         applyBoard(s, full.locations);
-        const onBoard = new Set([...latestRef.current.itinerary.flatMap(d=>d.places.map(p=>p.id)),
-                                 ...latestRef.current.archived.map(p=>p.id)]);
+        const onBoard = new Set([...flatCards(latestRef.current.itinerary).map(p=>p.id),
+                                 ...latestRef.current.archived.flatMap(p=>[p.id, ...(p.inside||[]).map(c=>c.id)])]);
         const stillThere = new Set(full.locations.map(l=>l.id));
         const recovered = added && added.every(id=>onBoard.has(id) || !stillThere.has(id));
         if(process.env.NODE_ENV==="development") console.info("[sync] save refused (newer board on server); only new places:", !!recovered);
@@ -1974,10 +2030,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
       onUpdateTrip({...trip, locations:locations.map(l=>l.id===editLoc.id?updated:l)});
       // Also sync into itinerary state so Itinerary tab reflects the change
       if(itinerary) {
-        setItinerary(prev=>prev.map(day=>({
-          ...day,
-          places: day.places.map(p=>p.id===editLoc.id ? {...p,...updated} : p)
-        })));
+        setItinerary(prev=>mapAllCards(prev, p=>p.id===editLoc.id ? {...p,...updated} : p));
       }
       setEditLoc(null);
     } catch(e){ console.error(e); alert("Could not save edit."); }
@@ -1989,7 +2042,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     try {
       await deleteLocation(id);
       onUpdateTrip({...trip, locations:locations.filter(l=>l.id!==id)});
-      if(itinerary) setItinerary(prev=>prev.map(d=>({...d,places:d.places.filter(p=>p.id!==id)})));
+      if(itinerary) setItinerary(prev=>withoutCard(prev, id));
     } catch(e){ console.error(e); alert("Could not delete place."); }
   }
 
@@ -1999,9 +2052,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     try {
       const updated = await toggleVote(locId, currentMember.name, loc.votes||[]);
       onUpdateTrip({...trip, locations:locations.map(l=>l.id===locId?updated:l)});
-      if(itinerary) setItinerary(prev=>prev.map(d=>({
-        ...d,places:d.places.map(p=>p.id===locId?updated:p)
-      })));
+      if(itinerary) setItinerary(prev=>mapAllCards(prev, p=>p.id===locId
+        ? (p.inside ? {...updated, inside:p.inside} : updated) : p));
     } catch(e){ console.error(e); }
   }
 
@@ -2080,6 +2132,79 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     const renumbered = newIt.map((d,i) => i===0 ? d : {...d, day:i});
     setItinerary(renumbered);
   }
+  // ── Places inside places ──────────────────────────────────
+  // A main card keeps the cards inside it in `inside` (one level only).
+  const stripInside = p => { const {inside, ...rest} = p; return rest; };
+  const withInside = (p, list) => list.length ? {...p, inside:list} : stripInside(p);
+  const flatCards = it => (it||[]).flatMap(d=>d.places.flatMap(p=>[p, ...(p.inside||[])]));
+  const mapAllCards = (it, fn) => it.map(d=>({...d, places:d.places.map(p=>{
+    const q = fn(p);
+    return q.inside ? {...q, inside:q.inside.map(fn)} : q;
+  })}));
+  // Remove a card wherever it is; cards that were inside it stay where it was
+  const withoutCard = (it, id) => it.map(d=>{
+    const out = [];
+    for(const p of d.places) {
+      if(p.id===id) { out.push(...(p.inside||[])); continue; }
+      if(p.inside?.some(c=>c.id===id)) out.push(withInside(p, p.inside.filter(c=>c.id!==id)));
+      else out.push(p);
+    }
+    return {...d, places:out};
+  });
+  const [insidePicker,setInsidePicker] = useState(null);   // id of the card being put inside
+
+  function putInside(cardId, targetId) {
+    setItinerary(prev=>prev.map(d=>{
+      const card = d.places.find(p=>p.id===cardId);
+      if(!card || !d.places.some(p=>p.id===targetId)) return d;
+      return {...d, places:d.places.filter(p=>p.id!==cardId).map(p=>
+        p.id===targetId ? {...p, inside:[...(p.inside||[]), stripInside(card)]} : p)};
+    }));
+    setInsidePicker(null);
+  }
+  function takeOut(childId) {
+    setItinerary(prev=>prev.map(d=>{
+      const out = [];
+      for(const p of d.places) {
+        const child = p.inside?.find(c=>c.id===childId);
+        if(child) { out.push(withInside(p, p.inside.filter(c=>c.id!==childId))); out.push(child); }
+        else out.push(p);
+      }
+      return {...d, places:out};
+    }));
+  }
+  function moveInside(parentId, idx, dir) {
+    setItinerary(prev=>prev.map(d=>({...d, places:d.places.map(p=>{
+      if(p.id!==parentId || !p.inside) return p;
+      const list=[...p.inside]; const j=idx+dir;
+      if(j<0||j>=list.length) return p;
+      [list[idx],list[j]]=[list[j],list[idx]];
+      return {...p, inside:list};
+    })})));
+  }
+  function archiveById(id) {
+    const card = flatCards(itinerary).find(p=>p.id===id);
+    if(!card) return;
+    setItinerary(prev=>withoutCard(prev, id));
+    setArchived(prev=>[...prev, card]);
+  }
+  // Props that let a top-level place card show and manage the places inside it
+  function insideProps(p, forceOpen) {
+    if(isBoardOnly(p)) return {};
+    return {
+      onPutInside: ()=>setInsidePicker(p.id),
+      forceOpenInside: forceOpen,
+      renderInside: ()=> (p.inside||[]).map((c,ci)=>(
+        <ItineraryCard key={c.id} loc={c} isInside currentMember={currentMember}
+          members={trip.members} onVote={handleToggleVote} onEdit={setEditLoc}
+          onDelete={removeBoardCard} onArchive={()=>archiveById(c.id)}
+          onMoveUp={ci>0?()=>moveInside(p.id,ci,-1):null}
+          onMoveDown={ci<p.inside.length-1?()=>moveInside(p.id,ci,1):null}
+          onTakeOut={()=>takeOut(c.id)}/>
+      )),
+    };
+  }
+
   // ── Title cards and notes ──────────────────────────────────
   function openNewCard(kind) {
     setTitleCardDraft({kind, label:"", color:C.black, emoji:"📝", editId:null});
@@ -2109,10 +2234,10 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     setShowTitleCardModal(false);
   }
   function removeBoardCard(id) {
-    const card = (itinerary||[]).flatMap(d=>d.places).find(p=>p.id===id);
+    const card = flatCards(itinerary).find(p=>p.id===id);
     if(card?._isNote && !window.confirm("Delete this note?")) return;
-    setItinerary(prev=>prev.map(d=>({...d,places:d.places.filter(p=>p.id!==id)})));
-    if(!isBoardOnly(card)) deleteLocation(id);
+    setItinerary(prev=>withoutCard(prev, id));   // places inside it stay on the board
+    if(card && !isBoardOnly(card)) deleteLocation(id);
   }
   function confirmDuplicate() {
     if(!dupCard || !dupDays.length) return;
@@ -2138,6 +2263,9 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     if(!window.confirm("Permanently delete this archived place?")) return;
     const card = archived[archIdx];
     setArchived(prev=>prev.filter((_,i)=>i!==archIdx));
+    if(card?.inside?.length) {
+      setItinerary(prev=>[{...prev[0], places:[...prev[0].places, ...card.inside]}, ...prev.slice(1)]);
+    }
     // Also remove the place itself, or it would come back in Unassigned next time
     if(card && !isBoardOnly(card) && locations.some(l=>l.id===card.id)) {
       deleteLocation(card.id)
@@ -2780,7 +2908,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                     padding:"20px 0",fontWeight:800,fontStyle:"italic" }}>All placed! ✓</p>
                 )}
                 {(itinerary?itinerary[0]?.places||[]:[])
-                  .filter(loc=>!searchQuery||loc.name.toLowerCase().includes(searchQuery.toLowerCase()))
+                  .filter(loc=>!searchQuery||[loc,...(loc.inside||[])].some(c=>c.name.toLowerCase().includes(searchQuery.toLowerCase())))
                   .map((loc,locIdx)=>{
                   const isTapSel = tapSelected?.dayIdx===-1 && tapSelected?.locIdx===locIdx;
                   return (
@@ -2793,6 +2921,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                       onEdit={setEditLoc}
                       onDelete={removeBoardCard}
                       onEditCard={openEditCard} onDuplicate={setDupCard}
+                      {...insideProps(loc, !!searchQuery && (loc.inside||[]).some(c=>c.name.toLowerCase().includes(searchQuery.toLowerCase())))}
                       onArchive={()=>handleArchiveCard(-1,locIdx)}
                       onMoveUp={locIdx>0?()=>handleMoveCard(-1,locIdx,-1,locIdx-1):null}
                       onMoveDown={locIdx<(itinerary?itinerary[0]?.places?.length||0:0)-1?()=>handleMoveCard(-1,locIdx,-1,locIdx+1):null}
@@ -2848,6 +2977,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                             </div>
                             {loc.area&&<div style={{ fontSize:"10px",color:"#bbb",
                               fontWeight:700,fontFamily:"'Nunito',sans-serif" }}>{loc.area}</div>}
+                            {(loc.inside||[]).length>0&&<div style={{ fontSize:"10px",color:"#999",
+                              fontWeight:800,fontFamily:"'Nunito',sans-serif" }}>📂 {loc.inside.length} inside</div>}
                           </div>
                           {/* Restore + Delete buttons */}
                           <div style={{ display:"flex",gap:"4px",flexShrink:0 }}>
@@ -2997,11 +3128,16 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                               <td colspan="2" class="notes" style="white-space:pre-wrap;font-style:italic">${escHtml(p.name)}</td></tr>`;
                             n++; const pi=n-1;
                             const mapsUrl = mapsBase+encodeURIComponent((p.name||"")+(p.area?" "+p.area:""));
+                            const insideRows = (p.inside||[]).map(c=>`<tr>
+                              <td class="num"></td>
+                              <td style="padding-left:16px"><div class="name" style="font-size:13px">↳ <a href="${mapsBase+encodeURIComponent((c.name||"")+(c.area?" "+c.area:""))}" target="_blank">${c.name||""}</a></div>${c.area?`<div class="area">📍 ${c.area}</div>`:""}</td>
+                              <td class="notes">${c.notes||""}</td>
+                            </tr>`).join("");
                             return `<tr>
                               <td class="num">${pi+1}.</td>
                               <td><div class="name"><a href="${mapsUrl}" target="_blank">${p.name||""}</a></div>${p.area?`<div class="area">📍 ${p.area}</div>`:""}</td>
                               <td class="notes">${p.notes||""}</td>
-                            </tr>`;
+                            </tr>${insideRows}`;
                           }).join(""); })()}
                           </tbody></table>
                         </div>`;
@@ -3086,11 +3222,14 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
               scrollbarWidth:"thin",
             }}>
               {(itinerary?itinerary.slice(1):Array.from({length:days},(_,i)=>({day:i+1,places:[]}))).map((dayObj,dayIdx)=>{
-                const visiblePlaces = dayObj.places.filter(p=>{
-                  if(isBoardOnly(p)) return true;
+                const cardMatches = p=>{
                   const matchesMember = !filterMember || (p.votes||[]).includes(filterMember.name);
                   const matchesSearch = !searchQuery || p.name.toLowerCase().includes(searchQuery.toLowerCase());
                   return matchesMember && matchesSearch;
+                };
+                const visiblePlaces = dayObj.places.filter(p=>{
+                  if(isBoardOnly(p)) return true;
+                  return cardMatches(p) || (p.inside||[]).some(cardMatches);
                 });
                 const noMatchForFilter = (filterMember||searchQuery) && visiblePlaces.filter(p=>!isBoardOnly(p)).length===0;
 
@@ -3248,6 +3387,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                           onEdit={setEditLoc}
                           onDelete={removeBoardCard}
                           onEditCard={openEditCard} onDuplicate={setDupCard}
+                          {...insideProps(loc, !!(filterMember||searchQuery) && (loc.inside||[]).some(cardMatches))}
                           onArchive={()=>handleArchiveCard(dayIdx,locIdx)}
                           onMoveUp={locIdx>0?()=>handleMoveCard(dayIdx,locIdx,dayIdx,locIdx-1):null}
                           onMoveDown={locIdx<visiblePlaces.length-1?()=>handleMoveCard(dayIdx,locIdx,dayIdx,locIdx+1):null}
@@ -3462,6 +3602,50 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
         );
       })()}
 
+      {/* ── Put inside… picker ── */}
+      {insidePicker&&(()=>{
+        const bucket = (itinerary||[]).find(d=>d.places.some(p=>p.id===insidePicker));
+        const card = bucket?.places.find(p=>p.id===insidePicker);
+        if(!card) return null;
+        const choices = bucket.places.filter(p=>p.id!==card.id && !isBoardOnly(p));
+        const where = bucket.day===0 ? "Unassigned" : `Day ${bucket.day}`;
+        return (
+        <div onClick={()=>setInsidePicker(null)}
+          style={{ position:"fixed",inset:0,background:"rgba(0,0,0,.6)",zIndex:1000,
+            display:"flex",alignItems:"center",justifyContent:"center",padding:"20px" }}>
+          <div onClick={e=>e.stopPropagation()}
+            style={{ background:C.white,border:`4px solid ${C.black}`,borderRadius:"24px",
+              boxShadow:`8px 8px 0 ${C.black}`,width:"100%",maxWidth:"380px",padding:"24px",
+              fontFamily:"'Nunito',sans-serif",maxHeight:"90vh",overflowY:"auto" }}>
+            <h3 style={{ fontWeight:900,fontSize:"20px",color:C.black,margin:"0 0 6px" }}>📥 Put inside…</h3>
+            <p style={{ fontSize:"13px",color:"#666",fontWeight:700,margin:"0 0 14px" }}>
+              Where is <b style={{ color:C.black }}>{card.name}</b>? Pick the main place in {where}.
+            </p>
+            {choices.length===0 && (
+              <p style={{ fontSize:"13px",color:"#999",fontWeight:700,fontStyle:"italic" }}>
+                No other places in {where} yet. Move the main place here first.
+              </p>
+            )}
+            {choices.map(p=>(
+              <button key={p.id} onClick={()=>putInside(card.id, p.id)}
+                style={{ display:"flex",alignItems:"center",gap:"10px",width:"100%",textAlign:"left",
+                  background:C.cream,border:`2px solid ${C.black}`,borderRadius:"10px",
+                  padding:"8px 12px",marginBottom:"6px",cursor:"pointer",fontWeight:800,fontSize:"13px",
+                  fontFamily:"'Nunito',sans-serif" }}>
+                <PlaceIcon iconId={p.icon} size={16}/>
+                <span style={{ flex:1 }}>{p.name}</span>
+                {(p.inside||[]).length>0 && <span style={{ fontSize:"11px",color:"#888" }}>📂 {p.inside.length}</span>}
+              </button>
+            ))}
+            <button onClick={()=>setInsidePicker(null)}
+              style={{ width:"100%",marginTop:"8px",background:C.white,border:`3px solid ${C.black}`,
+                borderRadius:"12px",padding:"10px",fontSize:"14px",fontWeight:900,cursor:"pointer",
+                boxShadow:`3px 3px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif" }}>Cancel</button>
+          </div>
+        </div>
+        );
+      })()}
+
       {/* ── Duplicate to days ── */}
       {dupCard&&(()=>{
         const dayBuckets = (itinerary||[]).slice(1).map((d,i)=>({bucket:i+1, day:d.day, title:dayTitles[i]}));
@@ -3648,7 +3832,7 @@ function PrintItinerary({ trip, itinerary, dayTitles }) {
           ) : (
             <table style={{ width:"100%", borderCollapse:"collapse" }}>
               <tbody>
-                {dayObj.places.map((place, pi) => {
+                {dayObj.places.flatMap((p,i)=>[{...p, _num:i+1}, ...(p.inside||[]).map(c=>({...c, _printInside:true}))]).map((place, pi) => {
                   if(place._isNote) return (
                     <tr key={pi} style={{ borderBottom:"1px solid #f0f0f0" }}>
                       <td style={{ padding:"8px 10px 8px 0", verticalAlign:"top", width:"24px" }}>{place._noteEmoji||"📝"}</td>
@@ -3661,10 +3845,12 @@ function PrintItinerary({ trip, itinerary, dayTitles }) {
                     <tr key={pi} style={{ borderBottom:"1px solid #f0f0f0" }}>
                       <td style={{ padding:"8px 10px 8px 0", verticalAlign:"top", width:"24px",
                         fontWeight:900, fontSize:"13px", color:"#aaa" }}>
-                        {pi+1}.
+                        {place._printInside ? "" : `${place._num}.`}
                       </td>
                       <td style={{ padding:"8px 10px 8px 0", verticalAlign:"top", minWidth:"180px" }}>
-                        <div style={{ fontWeight:900, fontSize:"14px" }}>{place.name}</div>
+                        <div style={{ fontWeight:900, fontSize:"14px", paddingLeft:place._printInside?"14px":0 }}>
+                          {place._printInside ? "↳ " : ""}{place.name}
+                        </div>
                         {place.area && (
                           <div style={{ fontSize:"11px", color:"#888", fontWeight:700, marginTop:"2px" }}>
                             📍 {place.area}
@@ -3785,7 +3971,7 @@ export default function App() {
     try {
       // The home list has no places loaded, so read the full trip and its board first.
       const [full, saved] = await Promise.all([fetchTrip(trip.id), fetchItinerary(trip.id)]);
-      const archivedIds = new Set((saved?.archived||[]).map(p=>p.id));
+      const archivedIds = new Set((saved?.archived||[]).flatMap(p=>[p.id, ...(p.inside||[]).map(c=>c.id)]));
 
       // Same old id -> same new id, so a place and its card on the board stay linked.
       const idMap = {};
@@ -3801,11 +3987,16 @@ export default function App() {
           ...d,
           places: d.places
             .filter(p=>!archivedIds.has(p.id))
-            .map(p=>({...p, id:newIdFor(p.id), votes:[]})),
+            .map(p=>{
+              const copy = {...p, id:newIdFor(p.id), votes:[]};
+              if(p.inside) copy.inside = p.inside.filter(c=>!archivedIds.has(c.id))
+                                                .map(c=>({...c, id:newIdFor(c.id), votes:[]}));
+              return copy;
+            }),
         }));
         // Places that were on no day and not archived go to the copy's Unassigned column.
         if(!itinerary.find(d=>d.day===0)) itinerary.unshift({day:0, places:[]});
-        const onBoard = new Set(itinerary.flatMap(d=>d.places.map(p=>p.id)));
+        const onBoard = new Set(itinerary.flatMap(d=>d.places.flatMap(p=>[p.id, ...(p.inside||[]).map(c=>c.id)])));
         const unassigned = itinerary.find(d=>d.day===0);
         unassigned.places = [...unassigned.places, ...locations.filter(l=>!onBoard.has(l.id))];
       }
