@@ -1167,59 +1167,161 @@ function NewTripModal({ onSave, onClose }) {
   );
 }
 
+
+// Styles for the home page (animated header + trip cards). Motion is off for "reduce motion" users.
+const HOME_CSS = `
+.wb-hero{position:relative;overflow:hidden;background:${C.orange};border-bottom:4px solid ${C.black};padding:40px 24px 48px;text-align:center}
+.wb-glow{position:absolute;left:50%;top:150px;width:420px;height:420px;margin:-210px 0 0 -210px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,217,61,.55) 0%,rgba(255,217,61,0) 65%);animation:wbGlow 6s ease-in-out infinite;pointer-events:none}
+@keyframes wbGlow{50%{transform:scale(1.08);opacity:.75}}
+.wb-dot{position:absolute;border-radius:50%;border:3px solid ${C.black};opacity:.85;animation:wbFloat 7s ease-in-out infinite;pointer-events:none}
+@keyframes wbFloat{50%{transform:translateY(-8px)}}
+.wb-spark{position:absolute;pointer-events:none;animation:wbTwinkle 3.2s ease-in-out infinite}
+@keyframes wbTwinkle{0%,100%{transform:scale(.6) rotate(0);opacity:.3}50%{transform:scale(1) rotate(20deg);opacity:1}}
+.wb-scene{position:relative;width:270px;height:261px;margin:0 auto 6px;display:block;overflow:visible}
+.wb-balloon{animation:wbBob 5s ease-in-out infinite;transform-origin:151px 278px;transform-box:view-box}
+@keyframes wbBob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-12px) rotate(2deg)}}
+.wb-cloudL{animation:wbDriftL 9s ease-in-out infinite}
+.wb-cloudR{animation:wbDriftR 11s ease-in-out infinite}
+@keyframes wbDriftL{50%{transform:translateX(-14px)}}
+@keyframes wbDriftR{50%{transform:translateX(14px)}}
+.wb-plane{position:absolute;left:0;top:0;width:39px;offset-path:path("M -60 150 C 200 40, 420 220, 700 90 S 1150 40, 1500 140");
+  offset-rotate:auto;animation:wbFly 16s linear 2s infinite;opacity:0;pointer-events:none}
+@keyframes wbFly{0%{offset-distance:0%;opacity:0}3%{opacity:1}45%{opacity:1}50%{offset-distance:100%;opacity:0}100%{offset-distance:100%;opacity:0}}
+.wb-title{position:relative;font-family:'Nunito',sans-serif;font-weight:900;font-size:clamp(42px,9vw,78px);color:#fff;margin:0 0 6px;line-height:1;
+  text-shadow:5px 5px 0 ${C.black};letter-spacing:-.5px}
+.wb-title span{display:inline-block;animation:wbPop .55s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes wbPop{0%{transform:translateY(30px) scale(.6);opacity:0}100%{transform:none;opacity:1}}
+.wb-tagline{position:relative;color:${C.yellow};font-weight:900;font-size:18px;margin:0 0 28px;text-shadow:2px 2px 0 ${C.black};animation:wbFade .8s 1s both}
+@keyframes wbFade{from{opacity:0;transform:translateY(6px)}}
+.wb-cta{position:relative;display:inline-block;animation:wbFade .8s 1.2s both}
+.wb-cta>button{position:relative;overflow:hidden}
+.wb-cta>button::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.7),transparent);transform:skewX(-20deg);animation:wbShine 7s 3s infinite}
+@keyframes wbShine{0%{left:-60%}12%,100%{left:130%}}
+
+.wb-tcard{position:relative;font-family:'Nunito',sans-serif;border:3px solid ${C.black};border-radius:22px;padding:20px 20px 18px;cursor:pointer;color:${C.black};
+  box-shadow:6px 6px 0 ${C.black};transition:transform .12s,box-shadow .12s,background .25s;display:flex;flex-direction:column;min-height:236px;
+  animation:wbRise .5s both}
+.wb-tcard-preview{animation:none;cursor:default}
+@keyframes wbRise{from{opacity:0;transform:translateY(16px)}}
+@media (hover:hover){
+  .wb-tcard:not(.wb-tcard-preview):hover{transform:translate(-3px,-3px);box-shadow:9px 9px 0 ${C.black}}
+  .wb-tcard:hover .wb-tbadge span{animation:wbWiggle .5s}
+}
+@keyframes wbWiggle{25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}
+.wb-tbadge{width:62px;height:62px;border-radius:18px;background:rgba(255,255,255,.75);border:3px solid ${C.black};
+  box-shadow:3px 3px 0 ${C.black};display:grid;place-items:center;margin-bottom:14px}
+.wb-tsticker{position:absolute;top:-12px;right:62px;transform:rotate(5deg);border:2.5px solid ${C.black};
+  border-radius:999px;padding:4px 12px;font-weight:900;font-size:12px;box-shadow:2px 2px 0 ${C.black};white-space:nowrap}
+.wb-tsticker.wb-soon{animation:wbNudge 2.6s ease-in-out infinite}
+@keyframes wbNudge{0%,100%{transform:rotate(5deg)}50%{transform:rotate(-2deg) scale(1.06)}}
+.wb-tmeta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;
+  border-top:2.5px dashed rgba(17,17,17,.35);padding-top:12px;font-weight:900;font-size:13px}
+.wb-tchip{background:#fff;border:2px solid ${C.black};border-radius:999px;padding:2px 10px;box-shadow:2px 2px 0 ${C.black};white-space:nowrap}
+.wb-tnew b{transition:transform .3s}
+@media (max-width:600px){.wb-scene{width:200px;height:193px}.wb-hero{padding:28px 18px 38px}.wb-tagline{font-size:15px}}
+@media (prefers-reduced-motion:reduce){
+  .wb-hero *,.wb-hero *::after,.wb-tcard,.wb-tcard *{animation:none!important}
+  .wb-plane{display:none}
+}
+`;
+
 /* ══════════════════════════════════════════════════════════
    TRIP CARD — home screen card with kebab delete menu
 ══════════════════════════════════════════════════════════ */
+// Trip card icons (drawn in the app's thick-outline style) and colors.
+const TI_S = 'stroke="#111" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
+const TRIP_ICONS = {
+  suitcase:`<rect x="18" y="5" width="12" height="8" rx="2" fill="none" ${TI_S}/><rect x="9" y="12" width="30" height="28" rx="6" fill="#3EC6F0" ${TI_S}/><path d="M18 18v16M24 18v16M30 18v16" ${TI_S}/><circle cx="16" cy="43" r="2.5" fill="#111"/><circle cx="32" cy="43" r="2.5" fill="#111"/>`,
+  carryon:`<path d="M19 15V4h10v11" fill="none" ${TI_S}/><rect x="12" y="15" width="24" height="25" rx="5" fill="#FF8DC7" ${TI_S}/><path d="M12 25h24" ${TI_S}/><rect x="20" y="29" width="8" height="5" rx="1.5" fill="#fff" ${TI_S}/><circle cx="17" cy="43" r="2.5" fill="#111"/><circle cx="31" cy="43" r="2.5" fill="#111"/>`,
+  backpack:`<path d="M19 12 Q24 4 29 12" fill="none" ${TI_S}/><rect x="10" y="11" width="28" height="32" rx="10" fill="#FF5C28" ${TI_S}/><rect x="15" y="28" width="18" height="11" rx="4" fill="#FFD93D" ${TI_S}/><path d="M15 21h18" ${TI_S}/>`,
+  duffel:`<path d="M17 17 Q17 8 24 8 Q31 8 31 17" fill="none" ${TI_S}/><path d="M5 22 Q5 16 11 16 L37 16 Q43 16 43 22 L43 35 Q43 40 38 40 L10 40 Q5 40 5 35 Z" fill="#C77DFF" ${TI_S}/><path d="M10 23h28" ${TI_S}/><circle cx="24" cy="31" r="2.5" fill="#FFD93D" ${TI_S}/>`,
+  plane:`<path d="M24 3c2 0 3 3 3 6v9l15 9v4l-15-5v10l5 4v3l-8-2-8 2v-3l5-4V26L6 31v-4l15-9V9c0-3 1-6 3-6z" fill="#fff" ${TI_S}/>`,
+  bus:`<rect x="6" y="7" width="36" height="31" rx="7" fill="#FFD93D" ${TI_S}/><rect x="10" y="12" width="28" height="11" rx="2" fill="#fff" ${TI_S}/><path d="M24 12v11" ${TI_S}/><circle cx="13" cy="31" r="2.5" fill="#fff" ${TI_S}/><circle cx="35" cy="31" r="2.5" fill="#fff" ${TI_S}/><path d="M12 38v5M36 38v5" ${TI_S}/>`,
+  car:`<path d="M5 35 L5 27 Q5 23 9 23 L13 23 L18 14 Q19 12 21 12 L31 12 Q33 12 34 14 L39 23 Q43 23 43 27 L43 35 Z" fill="#A8E063" ${TI_S}/><path d="M18 23 L21 16 L31 16 L34 23 Z" fill="#fff" ${TI_S}/><circle cx="14" cy="36" r="5" fill="#111"/><circle cx="34" cy="36" r="5" fill="#111"/><circle cx="14" cy="36" r="1.8" fill="#fff"/><circle cx="34" cy="36" r="1.8" fill="#fff"/>`,
+  train:`<rect x="10" y="5" width="28" height="33" rx="8" fill="#3EC6F0" ${TI_S}/><rect x="14" y="10" width="20" height="11" rx="3" fill="#fff" ${TI_S}/><circle cx="17" cy="30" r="2.5" fill="#FFD93D" ${TI_S}/><circle cx="31" cy="30" r="2.5" fill="#FFD93D" ${TI_S}/><path d="M15 38 L10 45 M33 38 L38 45 M12 42 H36" ${TI_S}/>`,
+  ship:`<rect x="19" y="9" width="7" height="10" fill="#3EC6F0" ${TI_S}/><rect x="13" y="19" width="21" height="10" fill="#fff" ${TI_S}/><path d="M4 29 L44 29 L38 40 L10 40 Z" fill="#FF5C28" ${TI_S}/><path d="M4 45 q4-3 8 0 t8 0 t8 0 t8 0 t8 0" fill="none" ${TI_S}/>`,
+  passport:`<rect x="10" y="5" width="28" height="38" rx="4" fill="#C77DFF" ${TI_S}/><circle cx="24" cy="20" r="7" fill="none" ${TI_S}/><path d="M17 20h14M24 13 Q20 20 24 27 Q28 20 24 13" fill="none" stroke="#111" stroke-width="2"/><path d="M17 34h14" ${TI_S}/>`,
+  ticket:`<path d="M5 13 H43 V20 A4 4 0 0 0 43 28 V35 H5 V28 A4 4 0 0 0 5 20 Z" fill="#FFD93D" ${TI_S}/><path d="M33 15v18" stroke="#111" stroke-width="2.5" stroke-dasharray="2 3"/><path d="M11 21h15M11 27h10" ${TI_S}/>`,
+  compass:`<circle cx="24" cy="24" r="19" fill="#fff" ${TI_S}/><path d="M24 9 L29 24 L19 24 Z" fill="#FF5C28" ${TI_S}/><path d="M24 39 L29 24 L19 24 Z" fill="#3EC6F0" ${TI_S}/><circle cx="24" cy="24" r="2.5" fill="#111"/>`,
+};
+const TRIP_COLORS = ["#FF5C28","#FFAB76","#FFD93D","#A8E063","#5EE6B8","#3EC6F0","#A99BFF","#C77DFF","#FF8DC7","#FFF5E4"];
+// Trips with no saved color get one by age (oldest first), so adding a trip never
+// changes the color of older ones. With today's two trips this matches the old look.
+const TRIP_FALLBACK_COLORS = [C.cyan,C.orange,C.yellow,C.pink,C.lime,C.purple];
+function withFallbackColors(trips) {
+  const byAge = [...trips].sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+  const colorOf = new Map(byAge.map((t,i)=>[t.id, TRIP_FALLBACK_COLORS[i%TRIP_FALLBACK_COLORS.length]]));
+  return trips.map(t=>({...t, _fallbackColor:colorOf.get(t.id)}));
+}
+
+function TripIcon({ id, size=42 }) {
+  const body = TRIP_ICONS[id] || TRIP_ICONS.suitcase;
+  return <span style={{ display:"block",width:size,height:size }}
+    dangerouslySetInnerHTML={{ __html:`<svg viewBox="0 0 48 48" width="100%" height="100%">${body}</svg>` }}/>;
+}
+
+// Where a trip stands today: days until it starts, happening now, or finished.
+function tripStatus(trip) {
+  if(!trip.startDate) return { kind:"nodate" };
+  const today = new Date().setHours(0,0,0,0);
+  const start = new Date(trip.startDate).setHours(0,0,0,0);
+  const end = trip.endDate ? new Date(trip.endDate).setHours(0,0,0,0)
+                           : start + (Math.max(1,trip.numDays||1)-1)*86400000;
+  if(today < start) return { kind:"upcoming", daysLeft:Math.round((start-today)/86400000), start };
+  if(today <= end) return { kind:"now", start };
+  return { kind:"done", end };
+}
+
+// Upcoming (soonest first) and happening now, then trips without dates, then finished (latest first).
+function sortTripsForHome(trips) {
+  const rank = t => { const st=tripStatus(t); return st.kind==="now"?0:st.kind==="upcoming"?1:st.kind==="nodate"?2:3; };
+  return [...trips].sort((a,b)=>{
+    const ra=rank(a), rb=rank(b);
+    if(ra!==rb) return ra-rb;
+    const sa=tripStatus(a), sb=tripStatus(b);
+    if(ra<=1) return sa.start-sb.start;
+    if(ra===3) return sb.end-sa.end;
+    return 0;
+  });
+}
+
+// The card itself (also used as the live preview in Edit Details).
+function TripCardFace({ trip, bg, preview, children }) {
+  const st = tripStatus(trip);
+  const sticker =
+    st.kind==="upcoming" ? { text: st.daysLeft===1?"⏳ Tomorrow!":`⏳ ${st.daysLeft} days to go!`, soon: st.daysLeft<=7, bg:C.yellow } :
+    st.kind==="now"      ? { text:"✈️ Happening now!", soon:true, bg:C.yellow } :
+    st.kind==="done"     ? { text:"✓ Done", soon:false, bg:C.white } : null;
+  return (
+    <div className={"wb-tcard"+(preview?" wb-tcard-preview":"")} style={{ background:bg }}>
+      {sticker&&<div className={"wb-tsticker"+(sticker.soon?" wb-soon":"")} style={{ background:sticker.bg }}>{sticker.text}</div>}
+      <div className="wb-tbadge"><TripIcon id={trip.icon}/></div>
+      <h3 style={{ fontWeight:900,fontSize:"21px",color:C.black,margin:"0 0 3px",lineHeight:1.2,overflowWrap:"anywhere" }}>
+        {trip.name||"Trip name"}
+      </h3>
+      <p style={{ fontWeight:800,color:C.black,opacity:.7,margin:"0 0 auto",paddingBottom:"14px",fontSize:"14px" }}>
+        📍 {trip.location||"Destination"}
+      </p>
+      <div className="wb-tmeta">
+        <span className="wb-tchip">{tripDays(trip)} days · {trip.members?.length||0} 👥</span>
+        {trip.startDate&&<span style={{ opacity:.65,fontSize:"12px",whiteSpace:"nowrap" }}>
+          {formatDate(trip.startDate)} → {formatDate(trip.endDate)}
+        </span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 function TripCard({ trip, bg, onOpen, onDelete, onEdit, onDuplicate }) {
   const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <div style={{ position:"relative" }}>
-      <div onClick={onOpen}
-        style={{ background:bg,border:`3px solid ${C.black}`,borderRadius:"20px",
-          padding:"24px",cursor:"pointer",boxShadow:`6px 6px 0 ${C.black}`,
-          transition:"transform .1s,box-shadow .1s" }}
-        onMouseEnter={e=>{e.currentTarget.style.transform="translate(-3px,-3px)";e.currentTarget.style.boxShadow=`9px 9px 0 ${C.black}`}}
-        onMouseLeave={e=>{e.currentTarget.style.transform="none";e.currentTarget.style.boxShadow=`6px 6px 0 ${C.black}`}}
-      >
-        <img src={ASSETS.icon_trip_card} alt="trip" style={{ width:48,height:48,objectFit:"contain",marginBottom:"10px" }}/>
-        <h3 style={{ fontWeight:900,fontSize:"21px",color:C.black,margin:"0 0 4px",lineHeight:1.2 }}>
-          {trip.name}
-        </h3>
-        <p style={{ fontWeight:700,color:C.black,opacity:.7,margin:"0 0 14px",fontSize:"14px" }}>
-          📍 {trip.location}
-        </p>
-        <div style={{ display:"flex",gap:"8px",flexWrap:"wrap" }}>
-          {[`${tripDays(trip)} days`,`${trip.members.length} members`,
-            ...(trip.locations?.length?[`${trip.locations.length} places`]:[])
-          ].map(tag=>(
-            <span key={tag} style={{ background:C.white,border:`2px solid ${C.black}`,
-              borderRadius:"999px",padding:"3px 12px",fontSize:"12px",
-              fontWeight:900,color:C.black,boxShadow:`2px 2px 0 ${C.black}` }}>
-              {tag}
-            </span>
-          ))}
-        </div>
-        {trip.startDate&&(
-          <p style={{ fontSize:"12px",fontWeight:800,color:C.black,opacity:.6,marginTop:"10px",marginBottom:0 }}>
-            {formatDate(trip.startDate)} → {formatDate(trip.endDate)}
-          </p>
-        )}
-        {trip.startDate&&(()=>{
-          const msLeft = new Date(trip.startDate).setHours(0,0,0,0) - new Date().setHours(0,0,0,0);
-          const daysLeft = Math.round(msLeft/(1000*60*60*24));
-          if(daysLeft<0) return null;
-          return (
-            <div style={{ display:"inline-flex",alignItems:"center",gap:"5px",marginTop:"10px",
-              background:daysLeft<=7?C.orange:C.yellow, border:`2px solid ${C.black}`,
-              borderRadius:"999px", padding:"3px 12px",
-              boxShadow:`2px 2px 0 ${C.black}`,fontSize:"12px",fontWeight:900,color:C.black }}>
-              {daysLeft===0?"✈️ Today!":daysLeft===1?"⏳ Tomorrow!":`⏳ ${daysLeft} days to go!`}
-            </div>
-          );
-        })()}
-      </div>
+    <div style={{ position:"relative" }} onClick={onOpen}>
+      <TripCardFace trip={trip} bg={bg}/>
       {/* Kebab menu */}
-      <div style={{ position:"absolute",top:"12px",right:"12px" }} onClick={e=>e.stopPropagation()}>
+      <div style={{ position:"absolute",top:"18px",right:"18px" }} onClick={e=>e.stopPropagation()}>
         <button onClick={()=>setMenuOpen(o=>!o)} style={{
           background: menuOpen?C.white:"rgba(255,255,255,.6)",
           border:`2px solid ${C.black}`,borderRadius:"8px",
@@ -1275,10 +1377,15 @@ function EditTripModal({ trip, onSave, onClose }) {
     endDate: trip.endDate||"",
     numDays: trip.numDays||"",
     password: trip.password||"",
+    icon: trip.icon||"suitcase",
+    color: trip.color||null,
   });
   const set=(k,v)=>setForm(f=>({...f,[k]:v}));
+  const previewTrip = { ...trip, name:form.name, location:form.location, startDate:form.startDate,
+    endDate:form.endDate, numDays:parseInt(form.numDays)||trip.numDays||1, icon:form.icon };
   return (
     <Modal onClose={onClose} color={C.cream}>
+      <style>{HOME_CSS}</style>
       <div style={{ textAlign:"center",marginBottom:"20px" }}>
         <Blob size={64} mood="happy" color={C.yellow} style={{ margin:"0 auto 10px" }}/>
         <h2 style={{ fontFamily:"'Nunito',sans-serif",fontWeight:900,fontSize:"22px",color:C.black }}>
@@ -1294,6 +1401,34 @@ function EditTripModal({ trip, onSave, onClose }) {
         </div>
         <Input label="Or # Days (if no dates)" type="number" min="1" value={form.numDays} onChange={e=>set("numDays",e.target.value)} placeholder="e.g. 5"/>
         <PasswordInput label="Trip Password" value={form.password} onChange={e=>set("password",e.target.value)} placeholder="Leave blank to keep current"/>
+
+        {/* Home card look: icon + color, with a live preview */}
+        <div style={{ fontFamily:"'Nunito',sans-serif" }}>
+          <div style={{ fontWeight:900,fontSize:"13px",color:C.black,marginBottom:"8px" }}>Home Card</div>
+          <div style={{ pointerEvents:"none",marginBottom:"14px" }}>
+            <TripCardFace trip={previewTrip} bg={form.color||trip._fallbackColor||C.orange} preview/>
+          </div>
+          <div style={{ fontWeight:900,fontSize:"12px",opacity:.7,marginBottom:"6px" }}>ICON</div>
+          <div style={{ display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:"8px",marginBottom:"14px" }}>
+            {Object.keys(TRIP_ICONS).map(k=>(
+              <button key={k} type="button" title={k} onClick={()=>set("icon",k)}
+                style={{ aspectRatio:"1",border:`2.5px solid ${C.black}`,borderRadius:"14px",cursor:"pointer",padding:"5px",
+                  display:"grid",placeItems:"center",background:form.icon===k?C.yellow:C.white,
+                  boxShadow:form.icon===k?`3px 3px 0 ${C.black}`:"none" }}>
+                <TripIcon id={k} size="100%"/>
+              </button>
+            ))}
+          </div>
+          <div style={{ fontWeight:900,fontSize:"12px",opacity:.7,marginBottom:"6px" }}>CARD COLOR</div>
+          <div style={{ display:"flex",flexWrap:"wrap",gap:"10px" }}>
+            {TRIP_COLORS.map(c=>(
+              <button key={c} type="button" title={c} onClick={()=>set("color",c)}
+                style={{ width:36,height:36,borderRadius:"50%",border:`3px solid ${C.black}`,background:c,cursor:"pointer",
+                  boxShadow:form.color===c?`0 0 0 3px ${C.cream}, 0 0 0 6px ${C.black}`:"none" }}/>
+            ))}
+          </div>
+        </div>
+
         <div style={{ display:"flex",gap:"10px",justifyContent:"flex-end",marginTop:"8px" }}>
           <PillBtn color={C.cream} onClick={onClose} small>Cancel</PillBtn>
           <PillBtn color={C.orange} textColor={C.white} onClick={()=>{
@@ -1306,6 +1441,8 @@ function EditTripModal({ trip, onSave, onClose }) {
               endDate: form.endDate,
               numDays: parseInt(form.numDays)||trip.numDays||1,
               password: form.password.trim()||trip.password,
+              icon: form.icon,
+              color: form.color,
             });
           }}>Save Changes ✓</PillBtn>
         </div>
@@ -1457,34 +1594,47 @@ function HomeScreen({ trips, onOpen, onNewTrip, onDeleteTrip, onEditTrip, onDupl
   }
   return (
     <div style={{ minHeight:"100vh",background:C.pink,fontFamily:"'Nunito',sans-serif",paddingBottom:"60px" }}>
+      <style>{HOME_CSS}</style>
       {/* Hero */}
-      <div style={{ background:C.orange,padding:"52px 24px 48px",textAlign:"center",
-        borderBottom:`4px solid ${C.black}`,position:"relative",overflow:"hidden" }}>
-        {/* Decorative dots — evenly distributed in corners/edges, away from centre content */}
+      <div className="wb-hero">
+        <div className="wb-glow"/>
         {[
-          [5,8,C.yellow,22],[92,6,C.cyan,16],[3,52,C.pink,20],[95,48,C.lime,14],
-          [12,88,C.yellow,18],[88,85,C.pink,22],[48,5,C.lime,14],[50,92,C.cyan,16],
-        ].map(([x,y,col,sz],i)=>(
-          <div key={i} style={{ position:"absolute",left:`${x}%`,top:`${y}%`,
-            width:sz,height:sz,borderRadius:"50%",
-            background:col,border:`3px solid ${C.black}`,opacity:.8,pointerEvents:"none" }}/>
+          [5,9,C.yellow,22,0],[92,7,C.cyan,16,-2],[3,52,C.pink,20,-4],[95,46,C.lime,14,-1],
+          [12,86,C.yellow,18,-3],[87,82,C.pink,22,-5],
+        ].map(([x,y,col,sz,dl],i)=>(
+          <div key={i} className="wb-dot" style={{ left:`${x}%`,top:`${y}%`,width:sz,height:sz,background:col,animationDelay:`${dl}s` }}/>
         ))}
-        <img src={ASSETS.hero_image} alt="Wanderboard"
-          style={{ width:180, height:180, objectFit:"contain",
-            margin:"0 auto 16px", display:"block" }}/>
-        <h1 style={{ fontFamily:"'Nunito',sans-serif",fontWeight:900,
-          fontSize:"clamp(38px,9vw,76px)",color:C.white,margin:"0 0 6px",
-          textShadow:`5px 5px 0 ${C.black}`,lineHeight:1 }}>
-          Wanderboard
+        {[[22,20,21,0,C.yellow],[76,28,16,-1.6,C.white],[70,70,14,-.8,C.yellow]].map(([x,y,w,dl,col],i)=>(
+          <svg key={i} className="wb-spark" style={{ left:`${x}%`,top:`${y}%`,width:w,animationDelay:`${dl}s` }} viewBox="0 0 20 20">
+            <path d="M10 0 L12 8 L20 10 L12 12 L10 20 L8 12 L0 10 L8 8Z" fill={col} stroke={C.black} strokeWidth="1.5"/>
+          </svg>
+        ))}
+        <svg className="wb-plane" viewBox="0 0 40 30">
+          <path d="M2 14 L38 2 L26 28 L19 18 Z" fill="#fff" stroke="#111" strokeWidth="2.5" strokeLinejoin="round"/>
+          <path d="M38 2 L19 18 L17 26 L22 21" fill="#E8E8E8" stroke="#111" strokeWidth="2.5" strokeLinejoin="round"/>
+        </svg>
+        <svg className="wb-scene" viewBox="0 0 300 290" role="img" aria-label="Wanderboard hot air balloon">
+          <g className="wb-cloudL"><path d="M12 214 Q2 214 4 201 Q6 189 19 190 Q23 173 42 174 Q59 173 63 188 Q77 186 77 200 Q77 214 64 214 Z" fill="#4FD3F2" stroke="#111" strokeWidth="8" strokeLinejoin="round"/></g>
+          <g className="wb-cloudR"><path d="M233 196 Q223 196 225 183 Q227 171 240 172 Q244 155 263 156 Q280 155 284 170 Q297 168 297 182 Q297 196 285 196 Z" fill="#4FD3F2" stroke="#111" strokeWidth="8" strokeLinejoin="round"/></g>
+          <g className="wb-balloon">
+            <path d="M126 194 L120 240 M176 194 L182 240" stroke="#111" strokeWidth="7" strokeLinecap="round"/>
+            <path d="M150 20 C207 20 248 58 248 108 C248 146 204 172 180 196 L122 196 C98 172 54 146 54 108 C54 58 93 20 150 20 Z" fill="#FF7EC4" stroke="#111" strokeWidth="9" strokeLinejoin="round"/>
+            <path d="M150 20 C110 40 104 150 124 196" fill="none" stroke="#111" strokeWidth="8"/>
+            <path d="M150 20 C190 40 196 150 178 196" fill="none" stroke="#111" strokeWidth="8"/>
+            <path d="M78 82 C72 98 72 116 80 130" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" opacity=".45"/>
+            <path d="M112 238 L190 238 L184 278 Q151 282 118 278 Z" fill="#FFC82C" stroke="#111" strokeWidth="8" strokeLinejoin="round"/>
+            <rect x="110" y="234" width="82" height="13" rx="4" fill="#111"/>
+          </g>
+        </svg>
+        <h1 className="wb-title" aria-label="Wanderboard">
+          {"Wanderboard".split("").map((ch,i)=>(
+            <span key={i} aria-hidden="true" style={{ animationDelay:`${.15+i*.05}s` }}>{ch}</span>
+          ))}
         </h1>
-        <p style={{ color:C.yellow,fontWeight:900,fontSize:"18px",marginBottom:"32px",
-          textShadow:`2px 2px 0 ${C.black}` }}>
-          Plan trips together. Every voice, every place! ✈️
-        </p>
-        {creatorUnlocked
-          ? <PillBtn onClick={onNewTrip} color={C.yellow} style={{ fontSize:"18px",padding:"16px 40px" }}>＋ New Trip</PillBtn>
-          : <PillBtn onClick={()=>setShowGate(true)} color={C.yellow} style={{ fontSize:"18px",padding:"16px 40px" }}>＋ New Trip</PillBtn>
-        }
+        <p className="wb-tagline">Plan trips together. Every voice, every place! ✈️</p>
+        <div className="wb-cta">
+          <PillBtn onClick={creatorUnlocked?onNewTrip:()=>setShowGate(true)} color={C.yellow} style={{ fontSize:"18px",padding:"16px 40px" }}>＋ New Trip</PillBtn>
+        </div>
       </div>
 
       {/* Trip grid */}
@@ -1497,22 +1647,20 @@ function HomeScreen({ trips, onOpen, onNewTrip, onDeleteTrip, onEditTrip, onDupl
             <PillBtn onClick={creatorUnlocked?onNewTrip:()=>setShowGate(true)} color={C.orange} textColor={C.white}>＋ Create First Trip</PillBtn>
           </Card>
         ):(
-          <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(250px,1fr))",gap:"20px" }}>
-            {trips.map((trip,i)=>{
-              const bgCols=[C.orange,C.cyan,C.yellow,C.pink,C.lime,C.purple];
-              const bg=bgCols[i%bgCols.length];
-              return (
-                <TripCard key={trip.id} trip={trip} bg={bg}
+          <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:"22px" }}>
+            {sortTripsForHome(withFallbackColors(trips))
+              .map(trip=>(
+                <TripCard key={trip.id} trip={trip} bg={trip.color||trip._fallbackColor}
                   onOpen={()=>onOpen(trip)} onDelete={()=>onDeleteTrip(trip.id)}
                   onEdit={()=>onEditTrip(trip)} onDuplicate={()=>onDuplicateTrip(trip)}/>
-              );
-            })}
+              ))}
 
             {/* Add new tile */}
             <div onClick={creatorUnlocked?onNewTrip:()=>setShowGate(true)}
-              style={{ border:`3px dashed ${C.black}`,borderRadius:"20px",
+              className="wb-tnew"
+              style={{ border:`3px dashed ${C.black}`,borderRadius:"22px",
                 display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
-                padding:"40px 20px",cursor:"pointer",minHeight:"180px",
+                padding:"40px 20px",cursor:"pointer",minHeight:"236px",
                 background:"transparent",transition:"background .15s,transform .1s" }}
               onMouseEnter={e=>{e.currentTarget.style.background=C.yellow+"99";e.currentTarget.style.transform="translate(-2px,-2px)"}}
               onMouseLeave={e=>{e.currentTarget.style.background="transparent";e.currentTarget.style.transform="none"}}
@@ -4194,6 +4342,8 @@ export default function App() {
         endDate: updatedTrip.endDate,
         numDays: updatedTrip.numDays,
         password: updatedTrip.password,
+        icon: updatedTrip.icon,
+        color: updatedTrip.color,
       });
       setTrips(ts=>ts.map(t=>t.id===updatedTrip.id?updatedTrip:t));
       setEditingTrip(null);
@@ -4253,6 +4403,8 @@ export default function App() {
         itinerary,
         dayTitles: saved?.dayTitles || {},
         dayNotes: saved?.dayNotes || {},
+        icon: full.icon,
+        color: full.color,
       });
       setTrips(ts=>[created,...ts]);
     } catch(e) { console.error(e); alert("Could not duplicate trip."); }

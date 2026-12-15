@@ -35,6 +35,8 @@ export async function fetchAllTrips() {
     endDate:    t.end_date,
     numDays:    t.num_days,
     password:   t.password,
+    icon:       t.icon  || null,   // home card icon (null = default suitcase)
+    color:      t.color || null,   // home card color (null = color by position)
     createdAt:  new Date(t.created_at).getTime(),
     members:    t.members.map(normaliseMember),
     locations:  [], // loaded lazily when a trip is opened
@@ -69,6 +71,8 @@ export async function fetchTrip(tripId) {
     endDate:   t.end_date,
     numDays:   t.num_days,
     password:  t.password,
+    icon:      t.icon  || null,
+    color:     t.color || null,
     createdAt: new Date(t.created_at).getTime(),
     members:   t.members.map(normaliseMember),
     locations: locRes.data.map(normaliseLocation),
@@ -83,7 +87,7 @@ export async function fetchTrip(tripId) {
  * so a failed duplicate leaves nothing behind. Only the new trip is touched.
  */
 export async function createTrip({ id, name, location, startDate, endDate, numDays, password, members,
-                                   locations, itinerary, dayTitles, dayNotes }) {
+                                   locations, itinerary, dayTitles, dayNotes, icon, color }) {
   const tripId = id || uid();
 
   const { error: tripErr } = await supabase.from("trips").insert({
@@ -94,6 +98,8 @@ export async function createTrip({ id, name, location, startDate, endDate, numDa
     end_date:   endDate   || null,
     num_days:   numDays   || 1,
     password,
+    ...(icon  ? { icon }  : {}),
+    ...(color ? { color } : {}),
   });
   if (tripErr) throw tripErr;
 
@@ -158,6 +164,9 @@ export async function updateTrip(tripId, fields) {
       end_date:   fields.endDate   || null,
       num_days:   fields.numDays   || 1,
       password:   fields.password,
+      // only touch icon/color when the caller passes them
+      ...(fields.icon  !== undefined ? { icon:  fields.icon  || null } : {}),
+      ...(fields.color !== undefined ? { color: fields.color || null } : {}),
     })
     .eq("id", tripId)
     .select()
