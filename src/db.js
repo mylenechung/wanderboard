@@ -396,6 +396,18 @@ export async function uploadDocument(tripId, { name, category, type, data, uploa
   return normaliseDoc(row);
 }
 
+/** Rename a document or move it to another category. */
+export async function updateDocument(docId, { name, category }) {
+  const { data: row, error } = await supabase
+    .from("documents")
+    .update({ name, category })
+    .eq("id", docId)
+    .select()
+    .single();
+  if (error) throw error;
+  return normaliseDoc(row);
+}
+
 /** Delete a document. */
 export async function deleteDocument(docId) {
   const { error } = await supabase.from("documents").delete().eq("id", docId);

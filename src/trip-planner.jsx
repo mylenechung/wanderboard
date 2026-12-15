@@ -4,7 +4,7 @@ import {
   addMember, removeMember, saveMemberAvatar,
   addLocation, updateLocation, deleteLocation, toggleVote,
   fetchItinerary, saveItineraryIfUnchanged, subscribeToTrip,
-  fetchDocuments, uploadDocument, deleteDocument,
+  fetchDocuments, uploadDocument, updateDocument, deleteDocument,
   fetchChecklist, addCheckItem, toggleCheckItem, deleteCheckItem,
   fetchTripInfo, saveTripInfo,
   saveSession, loadSession, clearSession,
@@ -1462,11 +1462,207 @@ const TRIP_INFO_FIELDS = [
   { key:"hotel",             label:"🏨 Hotel",              placeholder:"e.g. APA Hotel Shinjuku-Gyoemmae" },
   { key:"hotelAddress",      label:"📍 Hotel Address",      placeholder:"e.g. 2 Chome-2-8 Shinjuku, Tokyo" },
   { key:"hotelContact",      label:"📞 Hotel Contact",      placeholder:"e.g. +81570033622" },
-  { key:"emergencyContact",  label:"🚨 Emergency Contact",  placeholder:"e.g. Name · +63 912 345 6789" },
   { key:"notes",             label:"📝 Notes",              placeholder:"Any other important info…", multiline:true },
 ];
 
-function TripInfoCard({ tripInfo, onSave }) {
+// Trip Info shown as a boarding pass. Flight text like "5J 5054 · NAIA T3 → NARITA T2"
+// is split into flight number, from and to; anything else is shown as typed.
+function parseFlight(text) {
+  const t = (text||"").trim();
+  if(!t) return null;
+  const parts = t.split(/→|->/);
+  if(parts.length!==2) return { raw:t };
+  let left = parts[0].trim(), num = "";
+  const dot = left.split("·");
+  if(dot.length>=2) { num = dot[0].trim(); left = dot.slice(1).join("·").trim(); }
+  return { num, from:left, to:parts[1].trim() };
+}
+function niceTicketDate(text) {
+  const t = (text||"").trim();
+  if(!t) return "";
+  const d = new Date(t);
+  return isNaN(d) ? t : d.toLocaleDateString("en-US",{ weekday:"short",month:"short",day:"numeric",year:"numeric" });
+}
+function TicketLeg({ label, flight, date }) {
+  const f = parseFlight(flight);
+  if(!f && !date) return null;
+  return (
+    <div className="wb-leg">
+      <div className="wb-lgl">{label}{f?.num?<> · <b>{f.num}</b></>:null}</div>
+      {f?.raw ? <div style={{ fontWeight:900,fontSize:"16px",margin:"4px 0" }}>{f.raw}</div>
+       : f ? <div className="wb-route"><b>{f.from}</b><div className="wb-path"><span>✈</span></div><b style={{ textAlign:"right" }}>{f.to}</b></div>
+       : null}
+      {date&&<div className="wb-ldate">📅 {niceTicketDate(date)}</div>}
+    </div>
+  );
+}
+function TripTicket({ info, tripName }) {
+  const hasStub = info.hotel||info.hotelAddress||info.hotelContact;
+  return (
+    <div className={"wb-ticket"+(hasStub?"":" wb-nostub")}>
+      <style>{DOCS_CSS}</style>
+      <div className="wb-tmain">
+        <div className="wb-thead"><span>✈ BOARDING PASS</span><span>{(tripName||"").toUpperCase()}</span></div>
+        <TicketLeg label="DEPARTURE" flight={info.departureFlight} date={info.departureDate}/>
+        <TicketLeg label="RETURN" flight={info.returnFlight} date={info.returnDate}/>
+      </div>
+      {hasStub&&(
+        <div className="wb-tstub">
+          <div className="wb-sf"><b>🏨 HOTEL</b>
+            {info.hotel&&<span>{info.hotel}</span>}
+            {(info.hotelAddress||info.hotelContact)&&<small>{[info.hotelAddress,info.hotelContact].filter(Boolean).join(" · ")}</small>}
+          </div>
+          <div className="wb-barcode"/>
+        </div>
+      )}
+      {info.notes&&<div className="wb-tnotes"><b>📝 NOTES</b>{info.notes}</div>}
+    </div>
+  );
+}
+
+// Booking docs: tidy names, file type, download name.
+function prettyDocName(name) {
+  return (name||"").replace(/\.[a-z0-9]{2,5}$/i,"").replace(/[_]+/g," ").replace(/\s+/g," ").trim() || "Untitled";
+}
+function docExt(doc) {
+  const m = (doc.name||"").match(/\.([a-z0-9]{2,5})$/i);
+  if(m) return m[1].toLowerCase();
+  const t = doc.type||"";
+  if(t.includes("pdf")) return "pdf";
+  if(t.includes("png")) return "png";
+  if(t.includes("jpeg")||t.includes("jpg")) return "jpg";
+  if(t.startsWith("image/")) return t.slice(6);
+  return "";
+}
+function docDownloadName(doc) {
+  const ext = docExt(doc);
+  return /\.[a-z0-9]{2,5}$/i.test(doc.name||"") || !ext ? doc.name : `${doc.name}.${ext}`;
+}
+const DOC_CATS = ["Flights","Hotels","Transport","Food Reservations","Other"];
+const DOC_CAT_ICONS = {"Flights":"✈️","Hotels":"🏨","Transport":"🚌","Food Reservations":"🍽️","Other":"📄"};
+const DOC_CAT_COLORS = {"Flights":C.cyan,"Hotels":C.pink,"Transport":C.lime,"Food Reservations":C.orange,"Other":C.yellow};
+
+// Checklist links live inside the item text ("Buy e-SIM https://…"), so no database change.
+const URL_RE = /https?:\/\/[^\s]+/g;
+function splitCheckText(text) {
+  const urls = (text||"").match(URL_RE) || [];
+  return { label:(text||"").replace(URL_RE,"").replace(/\s+/g," ").trim(), urls };
+}
+function normaliseUrl(u) {
+  const t = (u||"").trim();
+  if(!t) return "";
+  return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+}
+function linkDomain(u) {
+  try { return new URL(u).hostname.replace(/^www\./,""); } catch(e) { return "link"; }
+}
+
+const DOCS_CSS = `
+.wb-ticket{position:relative;display:grid;grid-template-columns:1fr 250px;background:#fff;border:3px solid ${C.black};border-radius:20px;box-shadow:5px 5px 0 ${C.black};font-family:'Nunito',sans-serif;color:${C.black}}
+.wb-ticket.wb-nostub{grid-template-columns:1fr}
+.wb-tmain{padding:0 0 6px;border-right:3px dashed ${C.black};position:relative;min-width:0}
+.wb-nostub .wb-tmain{border-right:none}
+.wb-tmain::before,.wb-tmain::after{content:"";position:absolute;right:-15px;width:26px;height:26px;border-radius:50%;background:${C.cream};border:3px solid ${C.black};z-index:2}
+.wb-nostub .wb-tmain::before,.wb-nostub .wb-tmain::after{display:none}
+.wb-tmain::before{top:-15px;clip-path:inset(50% 0 0 0)}
+.wb-tmain::after{bottom:-15px;clip-path:inset(0 0 50% 0)}
+.wb-thead{display:flex;justify-content:space-between;gap:10px;background:${C.orange};color:#fff;font-weight:900;font-size:12px;letter-spacing:1.5px;
+  padding:9px 18px;border-bottom:3px solid ${C.black};border-radius:16px 0 0 0;text-shadow:1px 1px 0 ${C.black}}
+.wb-nostub .wb-thead{border-radius:16px 16px 0 0}
+.wb-thead span{white-space:nowrap}
+.wb-thead span:last-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wb-leg{padding:12px 18px 10px}
+.wb-leg+.wb-leg{border-top:2px dashed #e6dccb}
+.wb-lgl{font-size:11px;font-weight:900;letter-spacing:1px;color:#888}
+.wb-lgl b{color:${C.black}}
+.wb-route{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;margin:4px 0}
+.wb-route b{font-size:22px;font-weight:900;letter-spacing:.3px}
+.wb-path{height:3px;border-top:3px dotted ${C.black};position:relative;min-width:30px}
+.wb-path span{position:absolute;left:50%;top:-14px;transform:translateX(-50%);background:#fff;padding:0 4px;font-size:16px}
+.wb-ldate{font-weight:800;font-size:13px;opacity:.7}
+.wb-tstub{padding:16px 18px;display:flex;flex-direction:column;gap:12px;background:${C.yellow};border-radius:0 16px 0 0}
+.wb-sf b{display:block;font-size:11px;letter-spacing:1px;opacity:.6}
+.wb-sf span{display:block;font-weight:900;font-size:14px;line-height:1.3}
+.wb-sf small{display:block;font-weight:700;font-size:11px;opacity:.65;margin-top:2px}
+.wb-barcode{height:34px;margin-top:auto;background:repeating-linear-gradient(90deg,${C.black} 0 2px,transparent 2px 4px,${C.black} 4px 7px,transparent 7px 9px,${C.black} 9px 10px,transparent 10px 13px);border-radius:3px;opacity:.85}
+.wb-tnotes{grid-column:1/-1;border-top:3px solid ${C.black};padding:10px 18px;font-weight:700;font-size:13px;background:${C.cream};border-radius:0 0 17px 17px;white-space:pre-wrap}
+.wb-tnotes b{font-size:11px;letter-spacing:1px;opacity:.6;margin-right:6px}
+@media (max-width:600px){
+  .wb-ticket{grid-template-columns:1fr}
+  .wb-tmain{border-right:none;border-bottom:3px dashed ${C.black}}
+  .wb-nostub .wb-tmain{border-bottom:none}
+  .wb-tmain::before,.wb-tmain::after{display:none}
+  .wb-thead{border-radius:16px 16px 0 0;font-size:11px;letter-spacing:1px;padding:9px 14px}
+  .wb-tstub{border-radius:0}
+  .wb-ticket .wb-tstub:last-child{border-radius:0 0 17px 17px}
+  .wb-route b{font-size:17px}
+  .wb-barcode{display:none}
+}
+
+.wb-sechead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:34px 0 14px}
+.wb-sechead h2{font-family:'Nunito',sans-serif;font-weight:900;font-size:20px;color:${C.black};margin:0;display:flex;align-items:center;gap:8px}
+.wb-sechead h2 small{font-size:13px;opacity:.5;font-weight:800}
+.wb-pills{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;margin-bottom:8px;scrollbar-width:none}
+.wb-pills button{font:900 13px 'Nunito',sans-serif;border:2.5px solid ${C.black};border-radius:999px;padding:5px 12px;background:#fff;color:${C.black};cursor:pointer;white-space:nowrap;display:flex;gap:6px;align-items:center}
+.wb-pills button i{font-style:normal;background:${C.cream};border-radius:999px;padding:0 7px;font-size:11px}
+.wb-pills button.on{background:${C.black};color:#fff}
+.wb-pills button.on i{background:#fff;color:${C.black}}
+.wb-docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}
+.wb-doc{background:#fff;border:3px solid ${C.black};border-radius:18px;box-shadow:4px 4px 0 ${C.black};cursor:pointer;
+  transition:transform .12s,box-shadow .12s;position:relative;font-family:'Nunito',sans-serif;color:${C.black}}
+@media (hover:hover){.wb-doc:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 ${C.black}}}
+.wb-thumb{height:118px;border-bottom:3px solid ${C.black};display:grid;place-items:center;position:relative;overflow:hidden;border-radius:15px 15px 0 0}
+.wb-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
+.wb-paper{width:64px;height:80px;background:#fff;border:3px solid ${C.black};border-radius:6px 18px 6px 6px;box-shadow:3px 3px 0 ${C.black};
+  display:flex;flex-direction:column;justify-content:flex-end;padding:8px;gap:5px;position:relative}
+.wb-paper::before{content:"";position:absolute;top:-3px;right:-3px;width:18px;height:18px;border-left:3px solid ${C.black};border-bottom:3px solid ${C.black};border-radius:0 15px 0 6px;background:${C.cream}}
+.wb-paper i{display:block;height:4px;border-radius:2px;background:#ddd}
+.wb-type{position:absolute;left:8px;bottom:8px;background:${C.black};color:#fff;font-weight:900;font-size:10px;border-radius:6px;padding:2px 6px;letter-spacing:.5px}
+.wb-dcat{position:absolute;right:8px;top:8px;width:30px;height:30px;border-radius:50%;border:2.5px solid ${C.black};display:grid;place-items:center;font-size:15px;background:#fff}
+.wb-dbody{padding:10px 12px 12px}
+.wb-dname{font-weight:900;font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:35px;overflow-wrap:anywhere}
+.wb-dmeta{font-size:11px;font-weight:800;opacity:.5;margin-top:4px;padding-right:30px}
+.wb-more{position:absolute;right:8px;bottom:8px;border:2px solid ${C.black};background:#fff;border-radius:8px;font:900 13px 'Nunito',sans-serif;padding:0 7px;cursor:pointer;color:${C.black}}
+.wb-dmenu{position:absolute;right:8px;bottom:36px;background:#fff;border:3px solid ${C.black};border-radius:12px;box-shadow:3px 3px 0 ${C.black};z-index:30;overflow:hidden}
+.wb-dmenu button,.wb-dmenu a{display:block;width:100%;text-align:left;border:none;border-bottom:2px solid #eee;background:none;font:900 13px 'Nunito',sans-serif;padding:9px 14px;cursor:pointer;white-space:nowrap;color:${C.black};text-decoration:none}
+.wb-dmenu button:hover,.wb-dmenu a:hover{background:${C.cream}}
+.wb-empty{text-align:center;padding:26px;font-weight:800;color:#bbb;font-family:'Nunito',sans-serif;font-size:14px}
+.wb-panel{background:#fff;border:3px solid ${C.black};border-radius:20px;box-shadow:5px 5px 0 ${C.black};font-family:'Nunito',sans-serif;color:${C.black}}
+.wb-link{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:2px dashed #e6dccb;cursor:pointer}
+.wb-link:last-child{border-bottom:none}
+.wb-link:hover{background:#FFFBF2}
+.wb-link .wb-lt{flex:1;min-width:0}
+.wb-link .wb-lt b{display:block;font-size:15px}
+.wb-link .wb-lt span{font-size:12px;font-weight:700;opacity:.6}
+.wb-dom{font-weight:900;font-size:12px;border:2px solid ${C.black};border-radius:999px;padding:3px 10px;white-space:nowrap;background:${C.cream};max-width:45%;overflow:hidden;text-overflow:ellipsis}
+.wb-x{opacity:0;border:none;background:none;cursor:pointer;font-size:14px;padding:2px 4px;flex-shrink:0}
+.wb-link:hover .wb-x,.wb-item:hover .wb-x{opacity:.6}
+@media (hover:none){.wb-x{opacity:.45}}
+.wb-prog{padding:14px 16px 12px;border-bottom:3px solid ${C.black}}
+.wb-prog .wb-row{display:flex;justify-content:space-between;font-weight:900;font-size:14px;margin-bottom:8px}
+.wb-bar{height:14px;border:2.5px solid ${C.black};border-radius:999px;background:${C.cream};overflow:hidden}
+.wb-bar div{height:100%;background:${C.lime};border-right:2.5px solid ${C.black};transition:width .4s cubic-bezier(.3,1.4,.5,1)}
+.wb-add{display:flex;gap:8px;padding:12px 16px;border-bottom:2px dashed #e6dccb;flex-wrap:wrap}
+.wb-add input{flex:1;min-width:150px;font:800 14px 'Nunito',sans-serif;border:2.5px solid ${C.black};border-radius:12px;padding:9px 12px;background:${C.cream};outline:none;color:${C.black}}
+.wb-sq{border:2.5px solid ${C.black};border-radius:12px;background:#fff;font:900 16px 'Nunito',sans-serif;padding:0 12px;cursor:pointer;box-shadow:2px 2px 0 ${C.black};min-height:40px}
+.wb-item{display:flex;align-items:flex-start;gap:12px;padding:10px 16px}
+.wb-item:hover{background:#FFFBF2}
+.wb-box{width:26px;height:26px;border:3px solid ${C.black};border-radius:8px;flex-shrink:0;cursor:pointer;display:grid;place-items:center;font-weight:900;background:#fff;margin-top:1px;transition:background .15s,transform .15s}
+.wb-item.done .wb-box{background:${C.lime}}
+.wb-box:active{transform:scale(.85)}
+.wb-itext{flex:1;min-width:0;font-weight:800;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.wb-item.done .wb-itext>span{text-decoration:line-through;opacity:.45}
+.wb-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.wb-chip{display:inline-flex;align-items:center;gap:4px;font-weight:900;font-size:12px;background:${C.cyan};border:2px solid ${C.black};border-radius:999px;padding:2px 10px;text-decoration:none;color:${C.black};box-shadow:2px 2px 0 ${C.black};max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-item.done .wb-chip{opacity:.5}
+.wb-fold{display:flex;align-items:center;gap:8px;width:100%;border:none;border-top:2px dashed #e6dccb;background:none;font:900 14px 'Nunito',sans-serif;padding:12px 16px;cursor:pointer;text-align:left;color:${C.black}}
+.wb-cats{display:flex;flex-wrap:wrap;gap:6px}
+.wb-cats button{font:900 13px 'Nunito',sans-serif;border:2.5px solid ${C.black};border-radius:999px;padding:5px 12px;background:#fff;cursor:pointer;color:${C.black}}
+.wb-cats button.on{background:${C.yellow};box-shadow:2px 2px 0 ${C.black}}
+@media (max-width:600px){.wb-docs{grid-template-columns:1fr 1fr;gap:12px}.wb-thumb{height:96px}}
+`;
+
+function TripInfoCard({ tripInfo, onSave, tripName }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({});
 
@@ -1499,6 +1695,7 @@ function TripInfoCard({ tripInfo, onSave }) {
         </button>
       </div>
 
+      {!editing&&hasContent ? <TripTicket info={tripInfo} tripName={tripName}/> : (
       <div style={{ background:C.white,border:`3px solid ${C.black}`,borderRadius:"20px",
         boxShadow:`5px 5px 0 ${C.black}`,padding:"20px 24px" }}>
 
@@ -1547,21 +1744,6 @@ function TripInfoCard({ tripInfo, onSave }) {
               </button>
             </div>
           </div>
-        ) : hasContent ? (
-          <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px 24px" }}>
-            {TRIP_INFO_FIELDS.filter(f=>tripInfo[f.key]).map(f=>(
-              <div key={f.key} style={{ gridColumn:f.multiline?"1 / -1":"auto" }}>
-                <div style={{ fontWeight:900,fontSize:"11px",color:"#aaa",marginBottom:"2px",
-                  fontFamily:"'Nunito',sans-serif",textTransform:"uppercase",letterSpacing:"0.5px" }}>
-                  {f.label}
-                </div>
-                <div style={{ fontWeight:700,fontSize:"14px",color:C.black,
-                  fontFamily:"'Nunito',sans-serif",lineHeight:1.4 }}>
-                  {tripInfo[f.key]}
-                </div>
-              </div>
-            ))}
-          </div>
         ) : (
           <div style={{ textAlign:"center",padding:"20px 0",color:"#aaa",
             fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:"14px" }}>
@@ -1569,6 +1751,7 @@ function TripInfoCard({ tripInfo, onSave }) {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
@@ -1995,6 +2178,11 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   const [filterMember,setFilterMember] = useState(null);
   const [searchQuery,setSearchQuery] = useState("");
   const [showAddLink,setShowAddLink] = useState(false);
+  const [docSheet,setDocSheet] = useState(null);     // {mode:"new"|"edit", id?, name, category, type?, data?}
+  const [docMenu,setDocMenu] = useState(null);       // id of the doc whose ⋯ menu is open
+  const [newCheckLink,setNewCheckLink] = useState("");
+  const [showCheckLink,setShowCheckLink] = useState(false);
+  const [showDoneChecks,setShowDoneChecks] = useState(false);
   const [linkDraft,setLinkDraft] = useState({name:"",url:"",description:""});
   const [panelOpen,setPanelOpen] = useState(false);
 
@@ -2643,6 +2831,19 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
       setDocs(prev=>[...prev, doc]);
     } catch(e){ console.error(e); alert("Could not upload document."); }
   }
+  async function handleSaveDocSheet() {
+    const d = docSheet;
+    if(!d || !d.name.trim()) return;
+    if(d.mode==="new") {
+      await handleUploadDoc({ name:d.name.trim(), type:d.type, data:d.data, category:d.category });
+    } else {
+      try {
+        const doc = await updateDocument(d.id, { name:d.name.trim(), category:d.category });
+        setDocs(prev=>prev.map(x=>x.id===d.id?doc:x));
+      } catch(e){ console.error(e); alert("Could not save changes."); return; }
+    }
+    setDocSheet(null);
+  }
   async function handleDeleteDoc(docId) {
     try {
       await deleteDocument(docId);
@@ -2652,12 +2853,16 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
 
   // ── Checklist mutations ───────────────────────────────────
   async function handleAddCheckItem() {
-    const text = newCheckItem.trim();
-    if(!text) return;
+    const label = newCheckItem.trim();
+    if(!label) return;
+    const url = showCheckLink ? normaliseUrl(newCheckLink) : "";
+    const text = url ? `${label} ${url}` : label;
     try {
       const item = await addCheckItem(trip.id, text);
       setChecklist(prev=>[...prev, item]);
       setNewCheckItem("");
+      setNewCheckLink("");
+      setShowCheckLink(false);
     } catch(e){ console.error(e); }
   }
   async function handleToggleCheck(itemId, done) {
@@ -2952,248 +3157,207 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
           <div style={{ padding:"0 16px 32px" }}>
 
             {/* ── TRIP INFO CARD ── */}
-            {tripInfo!==null&&<TripInfoCard tripInfo={tripInfo} onSave={async(fields)=>{
+            {tripInfo!==null&&<TripInfoCard tripInfo={tripInfo} tripName={trip.name} onSave={async(fields)=>{
               setTripInfo(fields);
               await saveTripInfo(trip.id, fields).catch(console.error);
             }}/>}
 
-            {/* ── DOCS SECTION ── */}
-            <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",
-              marginBottom:"14px",marginTop:"8px" }}>
-              <h2 style={{ fontFamily:"'Nunito',sans-serif",fontWeight:900,fontSize:"20px",
-                color:C.black,margin:0,display:"flex",alignItems:"center",gap:"8px" }}><img src={ASSETS.tab_checklist} style={{width:28,height:28,objectFit:"contain"}}/>Bookings & Reservations</h2>
-              <label style={{ background:C.orange,border:`3px solid ${C.black}`,borderRadius:"999px",
-                padding:"6px 16px",fontSize:"13px",fontWeight:900,color:C.white,cursor:"pointer",
-                boxShadow:`3px 3px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif",
-                display:"flex",alignItems:"center",gap:"6px" }}>
-                ＋ Upload
-                <input type="file" accept="image/*,.pdf" style={{display:"none"}}
-                  onChange={e=>{
-                    const file = e.target.files[0];
-                    if(!file) return;
-                    const reader = new FileReader();
-                    reader.onload = ev => {
-                      const DOC_CATS = ["Flights","Hotels","Transport","Food Reservations","Other"];
-                      const cat = window.prompt("Category?\n"+DOC_CATS.map((c,i)=>`${i+1}. ${c}`).join("\n")+"\n\nType number (1-5):","5");
-                      const catNames = ["Flights","Hotels","Transport","Food Reservations","Other"];
-                      const catIdx = Math.min(Math.max((parseInt(cat)||5)-1,0),4);
-                      handleUploadDoc({
-                        name: file.name,
-                        type: file.type,
-                        data: ev.target.result,
-                        category: catNames[catIdx],
-                      });
-                    };
-                    reader.readAsDataURL(file);
-                    e.target.value="";
-                  }}/>
-              </label>
-            </div>
-
-            {/* Category filter pills */}
-            <div style={{ display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"16px" }}>
-              {["all","Flights","Hotels","Transport","Food Reservations","Other"].map(cat=>(
-                <button key={cat}
-                  onClick={()=>setDocFilter(cat)}
-                  style={{ background: docFilter===cat ? C.black : C.cream,
-                    color: docFilter===cat ? C.white : C.black,
-                    border:`2px solid ${C.black}`,borderRadius:"999px",
-                    padding:"4px 12px",fontSize:"11px",fontWeight:900,cursor:"pointer",
-                    fontFamily:"'Nunito',sans-serif",
-                    boxShadow: docFilter===cat ? `2px 2px 0 #555` : "none" }}>
-                  {cat==="all" ? "All" : cat}
-                </button>
-              ))}
-            </div>
-
-            {/* Doc list — excludes Links category */}
-            {docs.filter(d=>d.category!=="Links"&&(docFilter==="all"||d.category===docFilter)).length===0 ? (
-              <div style={{ textAlign:"center",padding:"32px 0",color:"#bbb",
-                fontSize:"14px",fontWeight:800,fontFamily:"'Nunito',sans-serif" }}>
-                No documents yet — hit Upload to add one!
-              </div>
-            ) : (
-              <div style={{ display:"flex",flexDirection:"column",gap:"10px" }}>
-                {docs.filter(d=>d.category!=="Links"&&(docFilter==="all"||d.category===docFilter)).map(doc=>{
-                  const CAT_ICONS = {"Flights":"✈️","Hotels":"🏨","Transport":"🚌","Food Reservations":"🍽️","Other":"📄"};
-                  const CAT_COLORS = {"Flights":C.cyan,"Hotels":C.pink,"Transport":C.lime,"Food Reservations":C.orange,"Other":C.yellow};
-                  return (
-                    <div key={doc.id} style={{ background:C.white,border:`3px solid ${C.black}`,
-                      borderRadius:"14px",boxShadow:`4px 4px 0 ${C.black}`,overflow:"hidden" }}>
-                      <div style={{ padding:"10px 14px",display:"flex",alignItems:"center",gap:"10px" }}>
-                        <span style={{ fontSize:"24px" }}>{CAT_ICONS[doc.category]||"📄"}</span>
-                        <div style={{ flex:1,minWidth:0 }}>
-                          <div style={{ fontWeight:900,fontSize:"13px",color:C.black,
-                            fontFamily:"'Nunito',sans-serif",
-                            whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis" }}>
-                            {doc.name}
+            {/* ── BOOKINGS ── */}
+            <style>{DOCS_CSS}</style>
+            {(()=>{
+              const bookings = docs.filter(d=>d.category!=="Links");
+              const counts = {}; bookings.forEach(d=>{ counts[d.category]=(counts[d.category]||0)+1; });
+              const shown = bookings.filter(d=>docFilter==="all"||d.category===docFilter);
+              return (<>
+                <div className="wb-sechead">
+                  <h2><img alt="" src={ASSETS.tab_docs} style={{width:28,height:28,objectFit:"contain"}}/>Bookings {bookings.length>0&&<small>· {bookings.length}</small>}</h2>
+                  <label style={{ background:C.orange,border:`3px solid ${C.black}`,borderRadius:"999px",
+                    padding:"6px 16px",fontSize:"13px",fontWeight:900,color:C.white,cursor:"pointer",
+                    boxShadow:`3px 3px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif",whiteSpace:"nowrap" }}>
+                    ＋ Upload
+                    <input type="file" accept="image/*,.pdf" style={{display:"none"}}
+                      onChange={e=>{
+                        const file = e.target.files[0];
+                        if(!file) return;
+                        const reader = new FileReader();
+                        reader.onload = ev => setDocSheet({ mode:"new", name:prettyDocName(file.name), fileName:file.name,
+                          type:file.type, data:ev.target.result, category:docFilter!=="all"&&DOC_CATS.includes(docFilter)?docFilter:"Other" });
+                        reader.readAsDataURL(file);
+                        e.target.value="";
+                      }}/>
+                  </label>
+                </div>
+                {bookings.length>0&&(
+                  <div className="wb-pills">
+                    {["all",...DOC_CATS].filter(k=>k==="all"||counts[k]).map(k=>(
+                      <button key={k} className={docFilter===k?"on":""} onClick={()=>setDocFilter(k)}>
+                        {k==="all"?"All":`${DOC_CAT_ICONS[k]} ${k}`} <i>{k==="all"?bookings.length:counts[k]}</i>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {shown.length===0 ? (
+                  <div className="wb-empty">{bookings.length===0?"No bookings yet — hit Upload to add one!":"Nothing in this category yet"}</div>
+                ) : (
+                  <div className="wb-docs">
+                    {shown.map(doc=>{
+                      const isImg = (doc.type||"").startsWith("image/");
+                      const ext = docExt(doc);
+                      return (
+                        <div key={doc.id} className="wb-doc" onClick={()=>setPreviewDoc(doc)}>
+                          <div className="wb-thumb" style={{ background:DOC_CAT_COLORS[doc.category]||C.yellow }}>
+                            {isImg ? <img src={doc.data} alt=""/>
+                              : <div className="wb-paper"><i style={{width:"80%"}}/><i/><i style={{width:"60%"}}/></div>}
+                            {ext&&<span className="wb-type">{ext.toUpperCase()}</span>}
+                            <span className="wb-dcat">{DOC_CAT_ICONS[doc.category]||"📄"}</span>
                           </div>
-                          <div style={{ display:"flex",alignItems:"center",gap:"6px",marginTop:"3px" }}>
-                            <span style={{ background:CAT_COLORS[doc.category]||C.yellow,
-                              border:`2px solid ${C.black}`,borderRadius:"999px",
-                              padding:"1px 8px",fontSize:"10px",fontWeight:900,color:C.black }}>
-                              {doc.category}
-                            </span>
-                            <span style={{ fontSize:"10px",color:"#999",fontWeight:700 }}>
-                              by {doc.uploadedBy} · {new Date(doc.uploadedAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}
-                            </span>
+                          <div className="wb-dbody">
+                            <div className="wb-dname">{prettyDocName(doc.name)}</div>
+                            <div className="wb-dmeta">{doc.category} · by {doc.uploadedBy} · {new Date(doc.uploadedAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</div>
                           </div>
+                          <button className="wb-more" aria-label="More" onClick={e=>{e.stopPropagation();setDocMenu(m=>m===doc.id?null:doc.id);}}>⋯</button>
+                          {docMenu===doc.id&&(<>
+                            <div style={{ position:"fixed",inset:0,zIndex:29 }} onClick={e=>{e.stopPropagation();setDocMenu(null);}}/>
+                            <div className="wb-dmenu" onClick={e=>e.stopPropagation()}>
+                              <button onClick={()=>{setDocMenu(null);setDocSheet({mode:"edit",id:doc.id,name:prettyDocName(doc.name),category:DOC_CATS.includes(doc.category)?doc.category:"Other"});}}>✏️ Rename or move</button>
+                              <a href={doc.data} download={docDownloadName(doc)} onClick={()=>setDocMenu(null)}>⬇ Download</a>
+                              <button style={{ color:"#E85D4A" }} onClick={()=>{
+                                setDocMenu(null);
+                                if(window.confirm(`Delete "${prettyDocName(doc.name)}"?`)) handleDeleteDoc(doc.id);
+                              }}>🗑 Delete</button>
+                            </div>
+                          </>)}
                         </div>
-                        <div style={{ display:"flex",gap:"6px",flexShrink:0 }}>
-                          <button onClick={()=>setPreviewDoc(doc)}
-                            style={{ background:C.cyan,border:`2px solid ${C.black}`,borderRadius:"8px",
-                              padding:"4px 10px",fontSize:"12px",fontWeight:900,color:C.black,
-                              cursor:"pointer",fontFamily:"'Nunito',sans-serif",
-                              boxShadow:`2px 2px 0 ${C.black}` }}>👁 View</button>
-                          <a href={doc.data} download={doc.name}
-                            style={{ background:C.lime,border:`2px solid ${C.black}`,borderRadius:"8px",
-                              padding:"4px 10px",fontSize:"12px",fontWeight:900,color:C.black,
-                              textDecoration:"none",fontFamily:"'Nunito',sans-serif",
-                              boxShadow:`2px 2px 0 ${C.black}` }}>⬇</a>
-                          <button onClick={()=>handleDeleteDoc(doc.id)}
-                            style={{ background:"#fee",border:`2px solid ${C.black}`,borderRadius:"8px",
-                              padding:"4px 8px",fontSize:"12px",fontWeight:900,cursor:"pointer",
-                              boxShadow:`2px 2px 0 ${C.black}` }}>🗑</button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                      );
+                    })}
+                  </div>
+                )}
+              </>);
+            })()}
 
-            {/* ── LINKS SECTION ── */}
-            <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",
-              marginTop:"32px",marginBottom:"14px" }}>
-              <h2 style={{ fontFamily:"'Nunito',sans-serif",fontWeight:900,fontSize:"20px",
-                color:C.black,margin:0,display:"flex",alignItems:"center",gap:"8px" }}>🔗 Important Links</h2>
+            {/* ── LINKS ── */}
+            <div className="wb-sechead">
+              <h2>🔗 Important Links</h2>
               <button onClick={()=>{ setLinkDraft({name:"",url:"",description:""}); setShowAddLink(true); }}
                 style={{ background:C.cyan,border:`3px solid ${C.black}`,borderRadius:"999px",
                   padding:"6px 16px",fontSize:"13px",fontWeight:900,color:C.black,cursor:"pointer",
-                  boxShadow:`3px 3px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif" }}>
+                  boxShadow:`3px 3px 0 ${C.black}`,fontFamily:"'Nunito',sans-serif",whiteSpace:"nowrap" }}>
                 ＋ Add Link
               </button>
             </div>
-
             {docs.filter(d=>d.category==="Links").length===0 ? (
-              <div style={{ textAlign:"center",padding:"24px 0",color:"#bbb",
-                fontSize:"13px",fontWeight:800,fontFamily:"'Nunito',sans-serif" }}>
-                No links yet — add entry forms, apps to download, booking sites, etc.
-              </div>
+              <div className="wb-empty" style={{ fontSize:"13px" }}>No links yet — add entry forms, apps to download, booking sites, etc.</div>
             ) : (
-              <div style={{ display:"grid",
-                gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))",
-                gap:"12px", marginBottom:"8px" }}>
+              <div className="wb-panel">
                 {docs.filter(d=>d.category==="Links").map(link=>{
                   const [linkName, linkDesc] = (link.name||"").split("||");
                   return (
-                  <div key={link.id}
-                    style={{ background:C.white,border:`3px solid ${C.black}`,
-                      borderRadius:"16px",boxShadow:`4px 4px 0 ${C.black}`,
-                      padding:"14px 14px 12px",
-                      display:"flex",flexDirection:"column",gap:"6px",
-                      transition:"transform .1s",cursor:"pointer" }}
-                    onMouseEnter={e=>e.currentTarget.style.transform="translate(-2px,-2px)"}
-                    onMouseLeave={e=>e.currentTarget.style.transform="none"}
-                    onClick={()=>window.open(link.data,"_blank")}>
-                    <div style={{ fontSize:"24px",marginBottom:"2px" }}>🔗</div>
-                    <div style={{ fontWeight:900,fontSize:"14px",color:C.black,
-                      fontFamily:"'Nunito',sans-serif",lineHeight:1.3 }}>
-                      {linkName}
+                    <div key={link.id} className="wb-link" onClick={()=>window.open(link.data,"_blank","noopener")}>
+                      <div className="wb-lt"><b>{linkName}</b>{linkDesc&&<span>{linkDesc}</span>}</div>
+                      <span className="wb-dom">{linkDomain(link.data)} ↗</span>
+                      <button className="wb-x" title="Delete link" onClick={e=>{e.stopPropagation();
+                        if(window.confirm(`Delete link "${linkName}"?`)) handleDeleteDoc(link.id);}}>🗑</button>
                     </div>
-                    {linkDesc && (
-                      <div style={{ fontSize:"12px",color:"#666",fontWeight:600,
-                        fontFamily:"'Nunito',sans-serif",lineHeight:1.4,flex:1 }}>
-                        {linkDesc}
-                      </div>
-                    )}
-                    <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",
-                      marginTop:"4px" }}>
-                      <span style={{ fontSize:"10px",color:"#aaa",fontWeight:700,
-                        fontFamily:"'Nunito',sans-serif" }}>
-                        by {link.uploadedBy}
-                      </span>
-                      <button onClick={e=>{e.stopPropagation();handleDeleteDoc(link.id);}}
-                        style={{ background:"#fee",border:`1px solid ${C.black}`,borderRadius:"6px",
-                          padding:"2px 7px",fontSize:"11px",fontWeight:900,cursor:"pointer" }}>🗑</button>
-                    </div>
-                  </div>
                   );
                 })}
               </div>
             )}
 
-            {/* ── CHECKLIST SECTION ── */}
-            <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",
-              marginTop:"32px",marginBottom:"14px" }}>
-              <h2 style={{ fontFamily:"'Nunito',sans-serif",fontWeight:900,fontSize:"20px",
-                color:C.black,margin:0,display:"flex",alignItems:"center",gap:"8px" }}><img src={ASSETS.tab_docs} style={{width:28,height:28,objectFit:"contain"}}/>Trip Checklist</h2>
-              <span style={{ fontSize:"11px",fontWeight:800,color:"#999",
-                fontFamily:"'Nunito',sans-serif" }}>
-                Your own ticks, shared list
-              </span>
+            {/* ── CHECKLIST ── */}
+            <div className="wb-sechead">
+              <h2><img alt="" src={ASSETS.tab_checklist} style={{width:28,height:28,objectFit:"contain"}}/>Trip Checklist</h2>
             </div>
-
-            {/* Add checklist item */}
-            <div style={{ display:"flex",gap:"8px",marginBottom:"16px" }}>
-              <input
-                value={newCheckItem}
-                onChange={e=>setNewCheckItem(e.target.value)}
-                onKeyDown={e=>{ if(e.key==="Enter") handleAddCheckItem(); }}
-                placeholder="Add item… (press Enter)"
-                style={{ flex:1,border:`3px solid ${C.black}`,borderRadius:"12px",
-                  padding:"10px 14px",fontSize:"14px",fontWeight:700,
-                  fontFamily:"'Nunito',sans-serif",outline:"none",
-                  background:C.white,boxShadow:`3px 3px 0 ${C.black}` }}/>
-              <button
-                onClick={handleAddCheckItem}
-                style={{ background:C.orange,border:`3px solid ${C.black}`,borderRadius:"12px",
-                  padding:"10px 16px",fontSize:"16px",fontWeight:900,cursor:"pointer",
-                  boxShadow:`3px 3px 0 ${C.black}`,color:C.white }}>＋</button>
-            </div>
-
-            {/* Checklist items */}
-            {checklist.length===0 ? (
-              <div style={{ textAlign:"center",padding:"32px 0",color:"#bbb",
-                fontSize:"14px",fontWeight:800,fontFamily:"'Nunito',sans-serif" }}>
-                Nothing here yet — add your first item above!
-              </div>
-            ) : (
-              <div style={{ display:"flex",flexDirection:"column",gap:"8px" }}>
-                {checklist.map(item=>{
-                  return (
-                    <div key={item.id}
-                      style={{ background:C.white,border:`3px solid ${C.black}`,
-                        borderRadius:"14px",boxShadow:`4px 4px 0 ${C.black}`,
-                        padding:"12px 14px",display:"flex",alignItems:"center",gap:"10px",
-                        opacity: item.done ? 0.7 : 1,
-                        transition:"opacity .2s" }}>
-                      {/* Checkbox */}
-                      <div onClick={()=>handleToggleCheck(item.id, !item.done)}
-                        style={{ width:28,height:28,border:`3px solid ${C.black}`,
-                          borderRadius:"8px",flexShrink:0,cursor:"pointer",
-                          background: item.done ? C.lime : C.white,
-                          display:"flex",alignItems:"center",justifyContent:"center",
-                          boxShadow:`2px 2px 0 ${C.black}`,transition:"background .15s" }}>
-                        {item.done && <span style={{ fontSize:"16px",fontWeight:900 }}>✓</span>}
-                      </div>
-                      {/* Text */}
-                      <div style={{ flex:1,minWidth:0 }}>
-                        <div style={{ fontWeight:900,fontSize:"14px",color:C.black,
-                          fontFamily:"'Nunito',sans-serif",
-                          textDecoration: item.done ? "line-through" : "none",
-                          opacity: item.done ? 0.5 : 1 }}>
-                          {item.text}
+            {(()=>{
+              const doneCount = checklist.filter(c=>c.done).length;
+              const total = checklist.length;
+              const row = item=>{
+                const { label, urls } = splitCheckText(item.text);
+                return (
+                  <div key={item.id} className={"wb-item"+(item.done?" done":"")}>
+                    <div className="wb-box" role="checkbox" aria-checked={!!item.done}
+                      onClick={()=>handleToggleCheck(item.id, !item.done)}>{item.done?"✓":""}</div>
+                    <div className="wb-itext">
+                      <span>{label||urls[0]}</span>
+                      {urls.length>0&&(
+                        <div className="wb-chips">
+                          {urls.map(u=><a key={u} className="wb-chip" href={u} target="_blank" rel="noopener noreferrer">🔗 {linkDomain(u)} ↗</a>)}
                         </div>
-                      </div>
-                      {/* Delete */}
-                      <button onClick={()=>handleDeleteCheck(item.id)}
-                        style={{ background:"#fee",border:`2px solid ${C.black}`,
-                          borderRadius:"8px",padding:"4px 8px",fontSize:"12px",
-                          cursor:"pointer",boxShadow:`2px 2px 0 ${C.black}`,flexShrink:0 }}>🗑</button>
+                      )}
                     </div>
-                  );
-                })}
+                    <button className="wb-x" title="Delete item" onClick={()=>{
+                      if(window.confirm(`Delete "${label||urls[0]}"?`)) handleDeleteCheck(item.id);
+                    }}>🗑</button>
+                  </div>
+                );
+              };
+              return (
+                <div className="wb-panel">
+                  {total>0&&(
+                    <div className="wb-prog">
+                      <div className="wb-row"><span>{doneCount} of {total} done</span><span>{Math.round(doneCount/total*100)}%</span></div>
+                      <div className="wb-bar"><div style={{ width:`${doneCount/total*100}%` }}/></div>
+                    </div>
+                  )}
+                  <div className="wb-add" style={total===0?{borderBottom:"none"}:undefined}>
+                    <input value={newCheckItem} onChange={e=>setNewCheckItem(e.target.value)}
+                      onKeyDown={e=>{ if(e.key==="Enter") handleAddCheckItem(); }}
+                      placeholder="Add item… e.g. Buy e-SIM"/>
+                    <button className="wb-sq" title="Add a link" style={{ background:showCheckLink?C.cyan:C.white }}
+                      onClick={()=>setShowCheckLink(v=>!v)}>🔗</button>
+                    <button className="wb-sq" style={{ background:C.orange,color:C.white }} onClick={handleAddCheckItem}>＋</button>
+                    {showCheckLink&&(
+                      <input style={{ flexBasis:"100%" }} value={newCheckLink} autoFocus
+                        onChange={e=>setNewCheckLink(e.target.value)}
+                        onKeyDown={e=>{ if(e.key==="Enter") handleAddCheckItem(); }}
+                        placeholder="Paste a link (optional)"/>
+                    )}
+                  </div>
+                  {total===0 ? (
+                    <div className="wb-empty">Nothing here yet — add your first item above!</div>
+                  ) : (<>
+                    <div style={{ padding:"4px 0" }}>
+                      {checklist.filter(c=>!c.done).map(row)}
+                      {doneCount===total&&<div className="wb-empty" style={{ color:C.black,opacity:.5 }}>All done! 🎉</div>}
+                    </div>
+                    {doneCount>0&&(<>
+                      <button className="wb-fold" onClick={()=>setShowDoneChecks(v=>!v)}>
+                        {showDoneChecks?"▾":"▸"} ✓ Done ({doneCount})
+                      </button>
+                      {showDoneChecks&&<div style={{ padding:"0 0 4px" }}>{checklist.filter(c=>c.done).map(row)}</div>}
+                    </>)}
+                  </>)}
+                </div>
+              );
+            })()}
+
+            {/* Upload / rename sheet */}
+            {docSheet&&(
+              <div onClick={()=>setDocSheet(null)}
+                style={{ position:"fixed",inset:0,background:"rgba(0,0,0,.55)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:"16px" }}>
+                <div onClick={e=>e.stopPropagation()}
+                  style={{ background:C.cream,border:`3px solid ${C.black}`,borderRadius:"22px",boxShadow:`8px 8px 0 ${C.black}`,
+                    width:"100%",maxWidth:"420px",padding:"20px",fontFamily:"'Nunito',sans-serif",color:C.black }}>
+                  <h3 style={{ margin:"0 0 12px",fontSize:"20px",fontWeight:900 }}>{docSheet.mode==="new"?"＋ Upload a booking":"✏️ Rename or move"}</h3>
+                  {docSheet.mode==="new"&&(
+                    <div style={{ border:`3px dashed ${C.black}`,borderRadius:"14px",padding:"12px",background:C.white,fontWeight:800,fontSize:"13px",marginBottom:"8px",overflowWrap:"anywhere" }}>
+                      📎 {docSheet.fileName}
+                    </div>
+                  )}
+                  <div style={{ fontWeight:900,fontSize:"12px",opacity:.6,margin:"10px 0 6px" }}>NAME</div>
+                  <input value={docSheet.name} autoFocus onChange={e=>setDocSheet(d=>({...d,name:e.target.value}))}
+                    onKeyDown={e=>{ if(e.key==="Enter") handleSaveDocSheet(); }}
+                    style={{ width:"100%",boxSizing:"border-box",font:"800 14px 'Nunito',sans-serif",border:`2.5px solid ${C.black}`,borderRadius:"12px",padding:"9px 12px",background:C.white }}/>
+                  <div style={{ fontWeight:900,fontSize:"12px",opacity:.6,margin:"14px 0 6px" }}>CATEGORY</div>
+                  <div className="wb-cats">
+                    {DOC_CATS.map(k=>(
+                      <button key={k} className={docSheet.category===k?"on":""} onClick={()=>setDocSheet(d=>({...d,category:k}))}>{DOC_CAT_ICONS[k]} {k}</button>
+                    ))}
+                  </div>
+                  <div style={{ display:"flex",gap:"10px",justifyContent:"flex-end",marginTop:"20px" }}>
+                    <PillBtn color={C.white} onClick={()=>setDocSheet(null)} small>Cancel</PillBtn>
+                    <PillBtn color={C.orange} textColor={C.white} onClick={handleSaveDocSheet}>{docSheet.mode==="new"?"Upload":"Save"}</PillBtn>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -4118,14 +4282,14 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
               <div style={{ flex:1,minWidth:0 }}>
                 <div style={{ fontWeight:900,fontSize:"14px",fontFamily:"'Nunito',sans-serif",
                   overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>
-                  {previewDoc.name}
+                  {prettyDocName(previewDoc.name)}
                 </div>
                 <div style={{ fontSize:"11px",color:"#999",fontWeight:700 }}>
                   by {previewDoc.uploadedBy} · {new Date(previewDoc.uploadedAt).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}
                 </div>
               </div>
               <div style={{ display:"flex",gap:"6px",flexShrink:0 }}>
-                <a href={previewDoc.data} download={previewDoc.name}
+                <a href={previewDoc.data} download={docDownloadName(previewDoc)}
                   style={{ background:C.lime,border:`2px solid ${C.black}`,borderRadius:"8px",
                     padding:"6px 12px",fontSize:"12px",fontWeight:900,color:C.black,
                     textDecoration:"none",fontFamily:"'Nunito',sans-serif",
