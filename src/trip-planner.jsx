@@ -730,7 +730,7 @@ function CardMenu({ items, light, textColor }) {
 }
 
 function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onMoveUp, onMoveDown, onEditCard, onDuplicate,
-                         onPutInside, onTakeOut, renderInside, forceOpenInside, isInside, searchText }) {
+                         onPutInside, onTakeOut, renderInside, forceOpenInside, insideShownCount, isInside, searchText }) {
   const [open, setOpen] = useState(false);
   // Long notes fold to 4 lines; noteLong = the text is taller than that
   const [noteOpen, setNoteOpen] = useState(false);
@@ -746,7 +746,9 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
   }, [loc._isNote, loc.name]);
   const insideCount = (loc.inside||[]).length;
   // Places inside open and close together with the main card (search/filter can force them open)
-  const showInside = insideCount>0 && (open || forceOpenInside);
+  // While a filter or search is on, insideShownCount = how many inside places match (else null)
+  const filteringInside = insideShownCount!=null;
+  const showInside = insideCount>0 && (open || forceOpenInside) && (!filteringInside || insideShownCount>0);
 
   // Small round buttons used on title cards and notes
   const miniBtn = (label, title, onClick, light) => (
@@ -903,11 +905,11 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
               <button onClick={e=>{e.stopPropagation();setOpen(o=>!o);}}
                 title={showInside?"Close this place":"Open this place and the places inside"}
                 style={{ display:"inline-flex",alignItems:"center",gap:"3px",cursor:"pointer",
-                  background:showInside?C.black:C.white,color:showInside?C.white:C.black,
+                  background:(open||forceOpenInside)?C.black:C.white,color:(open||forceOpenInside)?C.white:C.black,
                   border:`2px solid ${C.black}`,borderRadius:"999px",padding:"0px 8px",
                   fontSize:"10px",fontWeight:900,boxShadow:`1px 1px 0 ${C.black}`,
                   fontFamily:"'Nunito',sans-serif" }}>
-                📂 {insideCount} inside {showInside?"▾":"▸"}
+                📂 {filteringInside?`${insideShownCount} of ${insideCount}`:insideCount} inside {(open||forceOpenInside)?"▾":"▸"}
               </button>
             )}
           </div>
@@ -2885,12 +2887,14 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     setArchived(prev=>[...prev, card]);
   }
   // Props that let a top-level place card show and manage the places inside it
-  function insideProps(p, forceOpen) {
+  // match: when a filter or search is on, only inside places it accepts are listed
+  function insideProps(p, forceOpen, match) {
     if(isBoardOnly(p)) return {};
     return {
       onPutInside: ()=>setInsidePicker(p.id),
       forceOpenInside: forceOpen,
-      renderInside: ()=> (p.inside||[]).map((c,ci)=>(
+      insideShownCount: match ? (p.inside||[]).filter(match).length : null,
+      renderInside: ()=> (p.inside||[]).map((c,ci)=> match && !match(c) ? null : (
         <ItineraryCard key={c.id} loc={c} isInside currentMember={currentMember}
           members={trip.members} onVote={handleToggleVote} onEdit={setEditLoc}
           onDelete={removeBoardCard} onArchive={()=>archiveById(c.id)}
@@ -3681,7 +3685,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                       onEdit={setEditLoc}
                       onDelete={removeBoardCard}
                       onEditCard={openEditCard} onDuplicate={setDupCard} searchText={searchQuery}
-                      {...insideProps(loc, !!searchQuery && (loc.inside||[]).some(c=>c.name.toLowerCase().includes(searchQuery.toLowerCase())))}
+                      {...insideProps(loc, !!searchQuery && (loc.inside||[]).some(c=>c.name.toLowerCase().includes(searchQuery.toLowerCase())),
+                        searchQuery ? (c=>c.name.toLowerCase().includes(searchQuery.toLowerCase())) : null)}
                       onArchive={()=>archiveById(loc.id)}/>
                   </div>
                   )])}
@@ -4114,7 +4119,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                           onEdit={setEditLoc}
                           onDelete={removeBoardCard}
                           onEditCard={openEditCard} onDuplicate={setDupCard} searchText={searchQuery}
-                          {...insideProps(loc, !!(filterMember||searchQuery) && (loc.inside||[]).some(cardMatches))}
+                          {...insideProps(loc, !!(filterMember||searchQuery) && (loc.inside||[]).some(cardMatches),
+                            (filterMember||searchQuery) ? cardMatches : null)}
                           onArchive={()=>archiveById(loc.id)}/>
                       </div>
                     )])}
