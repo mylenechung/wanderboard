@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   fetchAllTrips, fetchTrip, createTrip, updateTrip, deleteTrip,
   addMember, removeMember, saveMemberAvatar,
@@ -670,6 +671,62 @@ function extractMapsLink(text) {
 const placeMapsUrl = p => (p.mapLink && /^https?:\/\//.test(p.mapLink)) ? p.mapLink
   : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((p.name||"")+(p.area?" "+p.area:""))}`;
 
+// One ⋯ button for title and note cards; opens a small labelled menu.
+// The menu is drawn "fixed" so day columns that scroll sideways can't cut it off.
+function CardMenu({ items, light, textColor }) {
+  const [pos, setPos] = useState(null);           // {top,right} while open
+  const btnRef = useRef(null);
+  useEffect(()=>{
+    if(!pos) return;
+    const close = ()=>setPos(null);
+    const onDown = e=>{ if(!e.target.closest("[data-card-menu]")) close(); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("touchstart", onDown, { passive:true });
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return ()=>{
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("touchstart", onDown);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [pos]);
+  function toggle(e) {
+    e.stopPropagation();
+    if(pos) { setPos(null); return; }
+    const r = btnRef.current.getBoundingClientRect();
+    const menuH = items.length*40 + 12;
+    const below = r.bottom + 6 + menuH < window.innerHeight;
+    setPos({ top: below ? r.bottom+6 : r.top-6-menuH, right: Math.max(8, window.innerWidth - r.right) });
+  }
+  return (
+    <span data-no-drag data-card-menu style={{ flexShrink:0 }}>
+      <button ref={btnRef} title="More options" aria-label="More options" aria-expanded={!!pos} onClick={toggle}
+        style={{ background: light ? "rgba(255,255,255,.25)" : "rgba(0,0,0,.06)",
+          border: light ? "1px solid rgba(255,255,255,.45)" : "1px solid rgba(0,0,0,.18)",
+          color: textColor||C.black, borderRadius:"8px", cursor:"pointer", padding:"0 8px",
+          fontSize:"16px", fontWeight:900, lineHeight:"24px", height:"26px", fontFamily:"'Nunito',sans-serif" }}>⋯</button>
+      {pos&&createPortal(
+        <div role="menu" data-card-menu
+          style={{ position:"fixed", top:pos.top, right:pos.right, zIndex:3000, minWidth:"168px",
+            background:C.white, border:`2.5px solid ${C.black}`, borderRadius:"14px",
+            boxShadow:`4px 4px 0 ${C.black}`, padding:"6px", fontFamily:"'Nunito',sans-serif" }}>
+          {items.map(it=>(
+            <button key={it.label} role="menuitem" onClick={e=>{ e.stopPropagation(); setPos(null); it.onClick(); }}
+              style={{ display:"flex", alignItems:"center", gap:"10px", width:"100%", textAlign:"left",
+                background:"none", border:"none", borderRadius:"9px", cursor:"pointer", padding:"8px 10px",
+                font:"800 14px 'Nunito',sans-serif", color: it.danger ? "#D93025" : C.black }}
+              onMouseEnter={e=>e.currentTarget.style.background="#FFF5E4"}
+              onMouseLeave={e=>e.currentTarget.style.background="none"}>
+              <span style={{ width:"20px", textAlign:"center" }}>{it.icon}</span>{it.label}
+            </button>
+          ))}
+        </div>, document.body
+      )}
+    </span>
+  );
+}
+
 function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onMoveUp, onMoveDown, onEditCard, onDuplicate,
                          onPutInside, onTakeOut, renderInside, forceOpenInside, isInside }) {
   const [open, setOpen] = useState(false);
@@ -690,7 +747,7 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
     return (
       <div
         style={{ background:"#FFF6C2", border:`3px solid ${C.black}`, borderRadius:"12px",
-          boxShadow:`3px 3px 0 ${C.black}`, marginBottom:"8px", padding:"10px 12px 8px",
+          boxShadow:`3px 3px 0 ${C.black}`, marginBottom:"8px", padding:"10px 10px 10px 12px",
           cursor:"grab", transition:"transform .1s" }}
         onMouseEnter={e=>e.currentTarget.style.transform="translate(-1px,-1px)"}
         onMouseLeave={e=>e.currentTarget.style.transform="none"}>
@@ -698,13 +755,17 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
           {loc._noteEmoji && <span style={{ fontSize:"20px", lineHeight:1.2 }}>{loc._noteEmoji}</span>}
           <div style={{ flex:1, fontWeight:700, fontSize:"13px", color:C.black, lineHeight:1.45,
             whiteSpace:"pre-wrap", wordBreak:"break-word", fontFamily:"'Nunito',sans-serif" }}>{loc.name}</div>
-        </div>
-        <div style={{ display:"flex", gap:"4px", justifyContent:"flex-end", marginTop:"6px", flexWrap:"wrap" }}>
-          {onMoveUp && miniBtn("▲","Move up",onMoveUp)}
-          {onMoveDown && miniBtn("▼","Move down",onMoveDown)}
-          {onEditCard && miniBtn("✏️","Edit note",()=>onEditCard(loc))}
-          {onDuplicate && miniBtn("⧉","Duplicate to days",()=>onDuplicate(loc))}
-          {miniBtn("✕","Delete note",()=>onDelete(loc.id))}
+          {(onMoveUp||onMoveDown)&&(
+            <div style={{ display:"flex", flexDirection:"column", gap:"2px" }}>
+              {onMoveUp && miniBtn("▲","Move up",onMoveUp)}
+              {onMoveDown && miniBtn("▼","Move down",onMoveDown)}
+            </div>
+          )}
+          <CardMenu items={[
+            onEditCard && { icon:"✏️", label:"Edit", onClick:()=>onEditCard(loc) },
+            onDuplicate && { icon:"⧉", label:"Copy to days", onClick:()=>onDuplicate(loc) },
+            { icon:"✕", label:"Remove", danger:true, onClick:()=>onDelete(loc.id) },
+          ].filter(Boolean)}/>
         </div>
       </div>
     );
@@ -732,12 +793,11 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
             style={{ background:"rgba(255,255,255,.25)", border:"none", borderRadius:"4px",
               cursor:"pointer", padding:"1px 5px", fontSize:"10px", lineHeight:1 }}>▼</button>}
         </div>
-        {onEditCard && miniBtn("✏️","Edit title card",()=>onEditCard(loc),true)}
-        {onDuplicate && miniBtn("⧉","Duplicate to days",()=>onDuplicate(loc),true)}
-        <button onClick={e=>{e.stopPropagation();onDelete(loc.id);}}
-          style={{ background:"rgba(255,255,255,.2)", border:`1px solid rgba(255,255,255,.4)`,
-            borderRadius:"6px", cursor:"pointer", padding:"2px 7px", fontSize:"12px",
-            color:textColor, fontWeight:900 }}>✕</button>
+        <CardMenu light textColor={textColor} items={[
+          onEditCard && { icon:"✏️", label:"Edit", onClick:()=>onEditCard(loc) },
+          onDuplicate && { icon:"⧉", label:"Copy to days", onClick:()=>onDuplicate(loc) },
+          { icon:"✕", label:"Remove", danger:true, onClick:()=>onDelete(loc.id) },
+        ].filter(Boolean)}/>
       </div>
     );
   }
@@ -2832,7 +2892,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   }
   function removeBoardCard(id) {
     const card = flatCards(itinerary).find(p=>p.id===id);
-    if(card?._isNote && !window.confirm("Delete this note?")) return;
+    if(card?._isNote && !window.confirm("Remove this note?")) return;
+    if(card?._isTitleCard && !window.confirm(`Remove the "${card.name}" title card?`)) return;
     setItinerary(prev=>withoutCard(prev, id));   // places inside it stay on the board
     if(card && !isBoardOnly(card)) deleteLocation(id);
   }
