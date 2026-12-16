@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   fetchAllTrips, fetchTrip, createTrip, updateTrip, deleteTrip,
@@ -671,6 +671,8 @@ function extractMapsLink(text) {
 const placeMapsUrl = p => (p.mapLink && /^https?:\/\//.test(p.mapLink)) ? p.mapLink
   : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((p.name||"")+(p.area?" "+p.area:""))}`;
 
+const NOTE_FOLD_PX = 76;   // about 4 lines of note text (13px × 1.45)
+
 // One ⋯ button for title and note cards; opens a small labelled menu.
 // The menu is drawn "fixed" so day columns that scroll sideways can't cut it off.
 function CardMenu({ items, light, textColor }) {
@@ -728,8 +730,20 @@ function CardMenu({ items, light, textColor }) {
 }
 
 function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive, members, onMoveUp, onMoveDown, onEditCard, onDuplicate,
-                         onPutInside, onTakeOut, renderInside, forceOpenInside, isInside }) {
+                         onPutInside, onTakeOut, renderInside, forceOpenInside, isInside, searchText }) {
   const [open, setOpen] = useState(false);
+  // Long notes fold to 4 lines; noteLong = the text is taller than that
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteLong, setNoteLong] = useState(false);
+  const noteRef = useRef(null);
+  useLayoutEffect(()=>{
+    if(!loc._isNote || !noteRef.current) return;
+    const el = noteRef.current;
+    const measure = ()=>setNoteLong(el.scrollHeight > NOTE_FOLD_PX + 4);
+    measure();
+    window.addEventListener("resize", measure);
+    return ()=>window.removeEventListener("resize", measure);
+  }, [loc._isNote, loc.name]);
   const [insideOpen, setInsideOpen] = useState(false);
   const insideCount = (loc.inside||[]).length;
   const showInside = insideCount>0 && (insideOpen || forceOpenInside);
@@ -753,8 +767,33 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
         onMouseLeave={e=>e.currentTarget.style.transform="none"}>
         <div style={{ display:"flex", alignItems:"flex-start", gap:"8px" }}>
           {loc._noteEmoji && <span style={{ fontSize:"20px", lineHeight:1.2 }}>{loc._noteEmoji}</span>}
-          <div style={{ flex:1, fontWeight:700, fontSize:"13px", color:C.black, lineHeight:1.45,
-            whiteSpace:"pre-wrap", wordBreak:"break-word", fontFamily:"'Nunito',sans-serif" }}>{loc.name}</div>
+          {(()=>{
+            const text = loc.name||"";
+            const nl = text.indexOf("\n");
+            const head = nl<0 ? text : text.slice(0,nl), rest = nl<0 ? "" : text.slice(nl);
+            const q = (searchText||"").trim().toLowerCase();
+            const shown = noteOpen || (!!q && text.toLowerCase().includes(q));
+            const folded = noteLong && !shown;
+            return (
+              <div style={{ flex:1, minWidth:0 }}>
+                <div ref={noteRef}
+                  style={{ fontWeight:700, fontSize:"13px", color:C.black, lineHeight:1.45,
+                    whiteSpace:"pre-wrap", wordBreak:"break-word", fontFamily:"'Nunito',sans-serif",
+                    maxHeight: folded ? NOTE_FOLD_PX+"px" : "none", overflow:"hidden",
+                    WebkitMaskImage: folded ? "linear-gradient(#000 60%, transparent)" : "none",
+                    maskImage: folded ? "linear-gradient(#000 60%, transparent)" : "none" }}>
+                  <span style={{ fontWeight:900 }}>{head}</span>{rest}
+                </div>
+                {noteLong && !(q && text.toLowerCase().includes(q) && !noteOpen) && (
+                  <button data-no-drag onClick={e=>{ e.stopPropagation(); setNoteOpen(v=>!v); }}
+                    style={{ background:"none", border:"none", cursor:"pointer", padding:"4px 0 0",
+                      font:"900 12px 'Nunito',sans-serif", color:"#8a7a3a" }}>
+                    {noteOpen ? "Less ↑" : "More ↓"}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
           {(onMoveUp||onMoveDown)&&(
             <div style={{ display:"flex", flexDirection:"column", gap:"2px" }}>
               {onMoveUp && miniBtn("▲","Move up",onMoveUp)}
@@ -3630,7 +3669,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                       members={trip.members} onVote={handleToggleVote}
                       onEdit={setEditLoc}
                       onDelete={removeBoardCard}
-                      onEditCard={openEditCard} onDuplicate={setDupCard}
+                      onEditCard={openEditCard} onDuplicate={setDupCard} searchText={searchQuery}
                       {...insideProps(loc, !!searchQuery && (loc.inside||[]).some(c=>c.name.toLowerCase().includes(searchQuery.toLowerCase())))}
                       onArchive={()=>archiveById(loc.id)}/>
                   </div>
@@ -4063,7 +4102,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                           members={trip.members} onVote={handleToggleVote}
                           onEdit={setEditLoc}
                           onDelete={removeBoardCard}
-                          onEditCard={openEditCard} onDuplicate={setDupCard}
+                          onEditCard={openEditCard} onDuplicate={setDupCard} searchText={searchQuery}
                           {...insideProps(loc, !!(filterMember||searchQuery) && (loc.inside||[]).some(cardMatches))}
                           onArchive={()=>archiveById(loc.id)}/>
                       </div>
