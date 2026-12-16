@@ -92,7 +92,7 @@ const SECTIONS = [
         "**Edit** the name, link, area, notes or icon.",
         "**Archive** hides it from the plan without deleting it. Find it again under **🗂️ Archived** in the Unassigned drawer and tap **↩️** to bring it back.",
         "**Put inside…** tucks it inside another place on the same day.",
-        "**View Map** opens it in Google Maps.",
+        "**Photos & Map** opens its Google Maps page, where you can see photos of the place, reviews and opening hours.",
         "**I'm in** is your vote: tap it if you want to go. The number shows how many people are in.",
       ], tip: "**Delete** removes a place for everyone and can't be undone. Not sure? Use **Archive** instead." },
       { shot: "daymap", title: "Day map: a Google Maps list for one day", steps: [

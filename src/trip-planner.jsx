@@ -472,7 +472,7 @@ function DirectoryRow({ loc, onEdit, onDelete, members }) {
                   display:"flex", alignItems:"center", gap:"2px",
                   background:"#F0EAE0", borderRadius:"999px", padding:"1px 8px",
                   border:`1px solid #ccc` }}>
-                📍 map
+                📸 map
               </a>
             )}
           </div>
@@ -637,7 +637,7 @@ function LocationCard({ loc, currentMember, onVote, onEdit, onDelete, members, d
             background:C.yellow,border:`2px solid ${C.black}`,borderRadius:"999px",
             padding:"3px 12px",fontSize:"12px",fontWeight:900,color:C.black,
             boxShadow:`2px 2px 0 ${C.black}`,textDecoration:"none",fontFamily:"'Nunito',sans-serif" }}>
-          📍 View Map
+          📸 Photos &amp; Map
         </a>
       )}
     </div>
@@ -888,7 +888,7 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
                 padding:"3px 12px",fontSize:"12px",fontWeight:900,color:C.black,
                 boxShadow:`2px 2px 0 ${C.black}`,textDecoration:"none",
                 fontFamily:"'Nunito',sans-serif" }}>
-              📍 View Map
+              📸 Photos &amp; Map
             </a>
           )}
 
