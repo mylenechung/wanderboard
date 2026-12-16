@@ -744,9 +744,9 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
     window.addEventListener("resize", measure);
     return ()=>window.removeEventListener("resize", measure);
   }, [loc._isNote, loc.name]);
-  const [insideOpen, setInsideOpen] = useState(false);
   const insideCount = (loc.inside||[]).length;
-  const showInside = insideCount>0 && (insideOpen || forceOpenInside);
+  // Places inside open and close together with the main card (search/filter can force them open)
+  const showInside = insideCount>0 && (open || forceOpenInside);
 
   // Small round buttons used on title cards and notes
   const miniBtn = (label, title, onClick, light) => (
@@ -900,8 +900,8 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
                 boxShadow:`1px 1px 0 ${C.black}` }}>✓{voteCount}</span>
             )}
             {insideCount > 0 && (
-              <button onClick={e=>{e.stopPropagation();setInsideOpen(o=>!o);}}
-                title={showInside?"Hide the places inside":"Show the places inside"}
+              <button onClick={e=>{e.stopPropagation();setOpen(o=>!o);}}
+                title={showInside?"Close this place":"Open this place and the places inside"}
                 style={{ display:"inline-flex",alignItems:"center",gap:"3px",cursor:"pointer",
                   background:showInside?C.black:C.white,color:showInside?C.white:C.black,
                   border:`2px solid ${C.black}`,borderRadius:"999px",padding:"0px 8px",
@@ -1024,7 +1024,7 @@ function ItineraryCard({ loc, currentMember, onVote, onEdit, onDelete, onArchive
         </div>
       )}
 
-      {/* ── Places inside this one (folded by default) ── */}
+      {/* ── Places inside this one (shown while the card is open) ── */}
       {showInside && renderInside && (
         <div onClick={e=>e.stopPropagation()} data-no-drag=""
           style={{ margin:"0 10px 10px 18px", paddingLeft:"10px",
@@ -2511,7 +2511,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   }
 
   async function handleDeleteLocation(id) {
-    if(!window.confirm("Remove this place?")) return;
+    if(!confirmDeletePlace(id)) return;
     try {
       await deleteLocation(id);
       onUpdateTrip({...trip, locations:locations.filter(l=>l.id!==id)});
@@ -2929,10 +2929,21 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
     }
     setShowTitleCardModal(false);
   }
+  // Ask before deleting a place for everyone
+  function confirmDeletePlace(id) {
+    const card = itinerary ? flatCards(itinerary).find(p=>p.id===id) : null;
+    const name = card?.name || locations.find(l=>l.id===id)?.name || "this place";
+    const n = (card?.inside||[]).length;
+    let msg = `Are you sure you want to delete "${name}"?\n\nIt will be removed from the trip for everyone.`;
+    if(n) msg += `\n\nThe ${n} place${n===1?"":"s"} inside it will stay on the board.`;
+    if(card) msg += `\n\nTo just hide it, use Archive instead.`;
+    return window.confirm(msg);
+  }
   function removeBoardCard(id) {
     const card = flatCards(itinerary).find(p=>p.id===id);
     if(card?._isNote && !window.confirm("Remove this note?")) return;
     if(card?._isTitleCard && !window.confirm(`Remove the "${card.name}" title card?`)) return;
+    if(card && !isBoardOnly(card) && !confirmDeletePlace(id)) return;
     setItinerary(prev=>withoutCard(prev, id));   // places inside it stay on the board
     if(card && !isBoardOnly(card)) deleteLocation(id);
   }
