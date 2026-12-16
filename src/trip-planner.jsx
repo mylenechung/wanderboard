@@ -5,7 +5,7 @@ import {
   addLocation, updateLocation, deleteLocation, toggleVote,
   fetchItinerary, saveItineraryIfUnchanged, subscribeToTrip,
   fetchDocuments, uploadDocument, updateDocument, deleteDocument,
-  fetchChecklist, addCheckItem, toggleCheckItem, deleteCheckItem,
+  fetchChecklist, addCheckItem, toggleCheckItem, deleteCheckItem, updateCheckItemText, moveCheckItem,
   fetchTripInfo, saveTripInfo,
   saveSession, loadSession, clearSession,
   saveAvatarChoice, loadAvatarChoice,
@@ -1673,7 +1673,17 @@ const DOCS_CSS = `
 .wb-add{display:flex;gap:8px;padding:12px 16px;border-bottom:2px dashed #e6dccb;flex-wrap:wrap}
 .wb-add input{flex:1;min-width:150px;font:800 14px 'Nunito',sans-serif;border:2.5px solid ${C.black};border-radius:12px;padding:9px 12px;background:${C.cream};outline:none;color:${C.black}}
 .wb-sq{border:2.5px solid ${C.black};border-radius:12px;background:#fff;font:900 16px 'Nunito',sans-serif;padding:0 12px;cursor:pointer;box-shadow:2px 2px 0 ${C.black};min-height:40px}
-.wb-item{display:flex;align-items:flex-start;gap:12px;padding:10px 16px}
+.wb-item{display:flex;align-items:flex-start;gap:12px;padding:10px 16px;position:relative}
+.wb-grip{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;font-size:16px;line-height:26px;color:#b9ad97;padding:0 2px;margin:0 -6px 0 -8px;flex-shrink:0}
+.wb-grip:active{cursor:grabbing}
+.wb-item.dragging{z-index:5;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18);border-radius:12px;opacity:.95}
+.wb-dropline{height:0;border-top:3px dashed ${C.orange};margin:0 16px}
+.wb-ed{opacity:.45;border:none;background:none;cursor:pointer;font-size:14px;padding:2px 4px;flex-shrink:0}
+.wb-item:hover .wb-ed{opacity:.8}
+.wb-editbox{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0}
+.wb-editbox input{font:800 14px 'Nunito',sans-serif;border:2.5px solid ${C.black};border-radius:12px;padding:8px 11px;background:${C.cream};outline:none;color:${C.black};width:100%;box-sizing:border-box}
+.wb-editbtns{display:flex;gap:8px;justify-content:flex-end}
+.wb-editbtns button{border:2.5px solid ${C.black};border-radius:999px;font:900 13px 'Nunito',sans-serif;padding:6px 14px;cursor:pointer;box-shadow:2px 2px 0 ${C.black};background:#fff;color:${C.black}}
 .wb-item:hover{background:#FFFBF2}
 .wb-box{width:26px;height:26px;border:3px solid ${C.black};border-radius:8px;flex-shrink:0;cursor:pointer;display:grid;place-items:center;font-weight:900;background:#fff;margin-top:1px;transition:background .15s,transform .15s}
 .wb-item.done .wb-box{background:${C.lime}}
@@ -2211,6 +2221,8 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
   const [newCheckLink,setNewCheckLink] = useState("");
   const [showCheckLink,setShowCheckLink] = useState(false);
   const [showDoneChecks,setShowDoneChecks] = useState(false);
+  const [editCheck,setEditCheck] = useState(null);   // {id, label, link} while an item is being edited
+  const [checkDrag,setCheckDrag] = useState(null);   // {id, startY, dy, drop} while an item is being dragged
   const [linkDraft,setLinkDraft] = useState({name:"",url:"",description:""});
   const [panelOpen,setPanelOpen] = useState(false);
 
@@ -2899,6 +2911,59 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
       setChecklist(prev=>prev.map(c=>c.id===itemId?updated:c));
     } catch(e){ console.error(e); }
   }
+  function startEditCheck(item) {
+    const { label, urls } = splitCheckText(item.text);
+    // One link field; any extra links stay in the text so nothing is lost
+    setEditCheck({ id:item.id, label:[label, ...urls.slice(1)].filter(Boolean).join(" "), link:urls[0]||"" });
+  }
+  async function handleSaveEditCheck() {
+    const e = editCheck; if(!e) return;
+    const label = e.label.trim(), url = normaliseUrl(e.link);
+    if(!label && !url) return;
+    const text = url ? `${label} ${url}`.trim() : label;
+    setEditCheck(null);
+    const old = checklist.find(c=>c.id===e.id);
+    if(old && old.text===text) return;
+    setChecklist(prev=>prev.map(c=>c.id===e.id?{...c,text}:c));
+    try {
+      const updated = await updateCheckItemText(e.id, text);
+      setChecklist(prev=>prev.map(c=>c.id===e.id?{...c,text:updated.text}:c));
+    } catch(err){ console.error(err); alert("Couldn't save that change. Please try again."); fetchChecklist(trip.id).then(setChecklist).catch(console.error); }
+  }
+  // Drag an open item by its ⠿ grip. drop = index in the open list where it would land.
+  function checkDropIndex(clientY, dragId) {
+    const rows = [...document.querySelectorAll('[data-check-open]')].filter(el=>el.dataset.checkOpen!==dragId);
+    let i = 0;
+    for(const el of rows){ const r = el.getBoundingClientRect(); if(clientY > r.top + r.height/2) i++; }
+    return i;
+  }
+  function onCheckGripDown(ev, item) {
+    if(editCheck) return;
+    ev.preventDefault();
+    try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch(_) {}
+    setCheckDrag({ id:item.id, startY:ev.clientY, dy:0, drop:null });
+  }
+  function onCheckGripMove(ev) {
+    if(!checkDrag) return;
+    const y = ev.clientY;
+    if(y < 70) window.scrollBy(0,-12); else if(y > window.innerHeight-70) window.scrollBy(0,12);
+    setCheckDrag(d=>d && ({ ...d, dy:y-d.startY, drop:checkDropIndex(y, d.id) }));
+  }
+  async function onCheckGripUp() {
+    const d = checkDrag; setCheckDrag(null);
+    if(!d || d.drop===null || Math.abs(d.dy)<6) return;
+    const open = checklist.filter(c=>!c.done);
+    const from = open.findIndex(c=>c.id===d.id);
+    const others = open.filter(c=>c.id!==d.id);
+    if(from===d.drop) return;                       // dropped where it was
+    const before = others[d.drop-1], after = others[d.drop];
+    const pos = before && after ? (before.sortKey+after.sortKey)/2
+              : before ? before.sortKey+1000
+              : after ? after.sortKey-1000 : 0;
+    setChecklist(prev=>prev.map(c=>c.id===d.id?{...c,sortKey:pos}:c).sort((a,b)=>a.sortKey-b.sortKey));
+    try { await moveCheckItem(d.id, pos); }
+    catch(err){ console.error(err); alert("Couldn't save the new order. Please try again."); fetchChecklist(trip.id).then(setChecklist).catch(console.error); }
+  }
   async function handleDeleteCheck(itemId) {
     try {
       await deleteCheckItem(itemId);
@@ -3302,8 +3367,32 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
               const total = checklist.length;
               const row = item=>{
                 const { label, urls } = splitCheckText(item.text);
-                return (
+                const isDrag = checkDrag?.id===item.id;
+                if(editCheck?.id===item.id) return (
                   <div key={item.id} className={"wb-item"+(item.done?" done":"")}>
+                    <div className="wb-editbox">
+                      <input value={editCheck.label} autoFocus placeholder="What needs doing?"
+                        onChange={e=>setEditCheck(v=>({...v,label:e.target.value}))}
+                        onKeyDown={e=>{ if(e.key==="Enter") handleSaveEditCheck(); if(e.key==="Escape") setEditCheck(null); }}/>
+                      <input value={editCheck.link} placeholder="🔗 Link (optional)"
+                        onChange={e=>setEditCheck(v=>({...v,link:e.target.value}))}
+                        onKeyDown={e=>{ if(e.key==="Enter") handleSaveEditCheck(); if(e.key==="Escape") setEditCheck(null); }}/>
+                      <div className="wb-editbtns">
+                        <button onClick={()=>setEditCheck(null)}>Cancel</button>
+                        <button style={{ background:C.orange,color:C.white }} onClick={handleSaveEditCheck}>Save</button>
+                      </div>
+                    </div>
+                  </div>
+                );
+                return (
+                  <div key={item.id} className={"wb-item"+(item.done?" done":"")+(isDrag?" dragging":"")}
+                    data-check-open={item.done?undefined:item.id}
+                    style={isDrag?{ transform:`translateY(${checkDrag.dy}px)` }:undefined}>
+                    {!item.done&&(
+                      <span className="wb-grip" title="Hold and drag to move" aria-label="Move item"
+                        onPointerDown={e=>onCheckGripDown(e,item)} onPointerMove={onCheckGripMove}
+                        onPointerUp={onCheckGripUp} onPointerCancel={()=>setCheckDrag(null)}>⠿</span>
+                    )}
                     <div className="wb-box" role="checkbox" aria-checked={!!item.done}
                       onClick={()=>handleToggleCheck(item.id, !item.done)}>{item.done?"✓":""}</div>
                     <div className="wb-itext">
@@ -3314,6 +3403,7 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                         </div>
                       )}
                     </div>
+                    <button className="wb-ed" title="Edit item" onClick={()=>startEditCheck(item)}>✏️</button>
                     <button className="wb-x" title="Delete item" onClick={()=>{
                       if(window.confirm(`Delete "${label||urls[0]}"?`)) handleDeleteCheck(item.id);
                     }}>🗑</button>
@@ -3346,7 +3436,23 @@ function TripCanvas({ trip, currentMember, onUpdateTrip, onLeave, onSwitchUser }
                     <div className="wb-empty">Nothing here yet — add your first item above!</div>
                   ) : (<>
                     <div style={{ padding:"4px 0" }}>
-                      {checklist.filter(c=>!c.done).map(row)}
+                      {(()=>{
+                        const open = checklist.filter(c=>!c.done);
+                        if(!checkDrag || checkDrag.drop===null) return open.map(row);
+                        const others = open.filter(c=>c.id!==checkDrag.id);
+                        const from = open.findIndex(c=>c.id===checkDrag.id);
+                        const out = [];
+                        // the dragged row stays in its old spot (it floats); the orange line marks where it lands
+                        open.forEach(c=>{
+                          if(c.id!==checkDrag.id){
+                            const k = others.indexOf(c);
+                            if(k===checkDrag.drop && checkDrag.drop!==from) out.push(<div key="drop" className="wb-dropline"/>);
+                          }
+                          out.push(row(c));
+                        });
+                        if(checkDrag.drop===others.length && checkDrag.drop!==from) out.push(<div key="drop" className="wb-dropline"/>);
+                        return out;
+                      })()}
                       {doneCount===total&&<div className="wb-empty" style={{ color:C.black,opacity:.5 }}>All done! 🎉</div>}
                     </div>
                     {doneCount>0&&(<>

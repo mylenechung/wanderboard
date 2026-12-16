@@ -424,7 +424,7 @@ export async function fetchChecklist(tripId) {
     .eq("trip_id", tripId)
     .order("created_at", { ascending: true });
   if (error) throw error;
-  return data.map(normaliseCheckItem);
+  return data.map(normaliseCheckItem).sort((a, b) => a.sortKey - b.sortKey);
 }
 
 /** Add a checklist item. */
@@ -444,6 +444,30 @@ export async function toggleCheckItem(itemId, done) {
   const { data, error } = await supabase
     .from("checklist_items")
     .update({ done })
+    .eq("id", itemId)
+    .select()
+    .single();
+  if (error) throw error;
+  return normaliseCheckItem(data);
+}
+
+/** Change a checklist item's text (the link lives inside the text). */
+export async function updateCheckItemText(itemId, text) {
+  const { data, error } = await supabase
+    .from("checklist_items")
+    .update({ text })
+    .eq("id", itemId)
+    .select()
+    .single();
+  if (error) throw error;
+  return normaliseCheckItem(data);
+}
+
+/** Move a checklist item: save its new position number (needs the checklist_items.position column). */
+export async function moveCheckItem(itemId, position) {
+  const { data, error } = await supabase
+    .from("checklist_items")
+    .update({ position })
     .eq("id", itemId)
     .select()
     .single();
@@ -536,5 +560,8 @@ function normaliseDoc(d) {
 }
 
 function normaliseCheckItem(c) {
-  return { id: c.id, text: c.text, done: c.done };
+  // sortKey: the saved position if the item was ever moved, otherwise the time it was added
+  const pos = c.position;
+  return { id: c.id, text: c.text, done: c.done,
+    sortKey: (pos !== null && pos !== undefined) ? Number(pos) : new Date(c.created_at).getTime() };
 }
